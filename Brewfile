@@ -10,15 +10,17 @@
 # This list is maintained as the macOS build is brought up; it is the
 # authoritative record of system-level build prerequisites.
 
-# Toolchain
-brew "cmake"
-brew "gcc"          # Homebrew GCC (engine is built with gcc, not Apple clang)
-brew "pkg-config"
+if OS.mac?
+  # Toolchain
+  brew "cmake"
+  brew "gcc"          # Homebrew GCC (engine is built with gcc, not Apple clang)
+  brew "pkg-config"
 
-# Libraries
-brew "sdl2"
-brew "devil"        # image loading (DevIL / libIL)
-brew "minizip"
-brew "sevenzip"     # provides the 7zz archiver binary
-brew "freetype"
-brew "openal-soft"  # macOS ships a frozen OpenAL 1.1 without EFX
+  # Libraries
+  brew "sdl2"
+  brew "devil"        # image loading (DevIL / libIL)
+  brew "minizip"
+  brew "sevenzip"     # provides the 7zz archiver binary
+  brew "freetype"
+  brew "openal-soft"  # macOS ships a frozen OpenAL 1.1 without EFX
+end
