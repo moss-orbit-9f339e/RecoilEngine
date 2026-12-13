@@ -153,6 +153,9 @@ namespace Watchdog
 					hangThreads[WDT_MAIN], hangThreads[WDT_LOAD], hangThreads[WDT_AUDIO], hangThreads[WDT_VFSI]
 				);
 
+				// Mac ThreadControls cannot suspend a remote thread. The local
+				// unwinder would report the watchdog stack for each thread.
+				#ifndef __APPLE__
 				CrashHandler::PrepareStacktrace(LOG_LEVEL_WARNING);
 
 				// generate traces for all active (including non-hanged) threads
@@ -168,6 +171,7 @@ namespace Watchdog
 				}
 
 				CrashHandler::CleanupStacktrace(LOG_LEVEL_WARNING);
+				#endif
 			}
 
 			spring::this_thread::sleep_for(std::chrono::seconds(1));
