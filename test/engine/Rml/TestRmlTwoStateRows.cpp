@@ -206,3 +206,11 @@ TEST_CASE("Two Lua states creating the same context name get their own context; 
 
 	Rml::Shutdown();
 }
+
+TEST_CASE("Reusing a context name does not duplicate it in the owning state's list")
+{
+	Fixture f(true);
+	REQUIRE(f.ui.safe_script("again = RmlUi.CreateContext('rows')").valid());
+	CHECK(f.ui["again"].get<Rml::Context*>() == f.context);
+	CHECK(f.uiPlugin->GetContexts().size() == 1);
+}
