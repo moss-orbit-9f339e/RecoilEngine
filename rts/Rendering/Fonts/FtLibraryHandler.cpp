@@ -51,7 +51,7 @@ public:
 		if (basePattern) {
 			FcPatternDestroy(basePattern);
 		}
-		FcFini();
+		// Other users of Fontconfig may still be active during shutdown. See #2450.
 		config = nullptr;
 		#endif
 	}
@@ -171,7 +171,7 @@ public:
 
 	void InitFailed() {
 		FcConfigDestroy(config);
-		FcFini();
+		// Other users of Fontconfig may still be active during shutdown. See #2450.
 		config = nullptr;
 	}
 	static bool InitSingletonFontconfig(bool console) { return singleton->InitFontconfig(console); }
@@ -226,8 +226,10 @@ private:
 	FcPattern *basePattern;
 	#endif
 
-	static inline std::unique_ptr<FtLibraryHandler> singleton = nullptr;
+	static std::unique_ptr<FtLibraryHandler> singleton;
 };
+
+std::unique_ptr<FtLibraryHandler> FtLibraryHandler::singleton = nullptr;
 #endif
 
 
