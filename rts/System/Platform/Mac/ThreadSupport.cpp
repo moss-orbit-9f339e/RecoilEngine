@@ -21,6 +21,7 @@ void SetupCurrentThreadControls(std::shared_ptr<ThreadControls>& threadCtls)
 {
 	threadCtls.reset(new Threading::ThreadControls());
 	threadCtls->handle = pthread_self();
+	threadCtls->running.store(true);
 }
 
 void ThreadStart(
@@ -28,8 +29,9 @@ void ThreadStart(
 	std::shared_ptr<ThreadControls>* threadCtls,
 	ThreadControls* tempCtls)
 {
+	SetupCurrentThreadControls(localThreadControls);
 	if (threadCtls != nullptr)
-		SetupCurrentThreadControls(*threadCtls);
+		*threadCtls = localThreadControls;
 
 	// notify the caller that this thread is running
 	{
@@ -38,6 +40,7 @@ void ThreadStart(
 	}
 
 	taskFunc();
+	localThreadControls->running.store(false);
 }
 
 SuspendResult ThreadControls::Suspend()
