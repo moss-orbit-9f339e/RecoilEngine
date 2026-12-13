@@ -161,6 +161,16 @@ TEST_CASE("Lua number conversion preserves x86 results")
 	lua_pushnumber(L, 2147483648.0f);
 	lua_rawget(L, -2);
 	CHECK(lua_toboolean(L, -1));
+	lua_pop(L, 1);
+
+	// INT_MIN is a valid negative table key. Subtracting one from it
+	// in signed arithmetic overflows before the array bounds check.
+	lua_pushnumber(L, -2147483648.0f);
+	lua_pushinteger(L, 42);
+	lua_rawset(L, -3);
+	lua_pushnumber(L, -2147483648.0f);
+	lua_rawget(L, -2);
+	CHECK(lua_tointeger(L, -1) == 42);
 
 	lua_pushnumber(L, 2147483648.0f);
 	CHECK(std::string_view(lua_tostring(L, -1)) == "2147483648");
