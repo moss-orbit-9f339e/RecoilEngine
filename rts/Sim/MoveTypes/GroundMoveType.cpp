@@ -35,6 +35,7 @@
 #include "System/EventHandler.h"
 #include "System/Log/ILog.h"
 #include "System/FastMath.h"
+#include "System/SafeUtil.h"
 #include "System/SpringMath.h"
 #include "System/TimeProfiler.h"
 #include "System/type2.h"
@@ -3721,7 +3722,7 @@ bool CGroundMoveType::SetMemberValue(unsigned int memberHash, void* memberValue)
 		const auto iter = std::find_if(gmtMemberData.shorts.begin(), gmtMemberData.shorts.end(), pred);
 		if (iter != gmtMemberData.shorts.end()) {
 			// Lua passes every number as a float (see SetMoveTypeValue), go through int so an out-of-range value wraps
-			*(iter->second) = static_cast<short>(static_cast<int>(*(reinterpret_cast<float*>(memberValue))));
+			*(iter->second) = static_cast<short>(spring::SyncedFloatToInt(*static_cast<float*>(memberValue)));
 			return true;
 		}
 	}

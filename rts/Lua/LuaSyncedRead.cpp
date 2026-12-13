@@ -76,6 +76,7 @@
 #include "Sim/Weapons/WeaponDefHandler.h"
 #include "System/AABB.hpp"
 #include "System/MainDefines.h"
+#include "System/SafeUtil.h"
 #include "System/SpringMath.h"
 #include "System/FileSystem/FileHandler.h"
 #include "System/FileSystem/FileSystem.h"
@@ -1414,7 +1415,7 @@ int LuaSyncedRead::GetHeadingFromVector(lua_State* L)
  */
 int LuaSyncedRead::GetVectorFromHeading(lua_State* L)
 {
-	const short int h = (short int)luaL_checknumber(L, 1);
+	const short int h = static_cast<short>(spring::SyncedFloatToInt(luaL_checknumber(L, 1)));
 	const float3& vec = ::GetVectorFromHeading(h);
 	lua_pushnumber(L, vec.x);
 	lua_pushnumber(L, vec.z);
@@ -1428,7 +1429,7 @@ int LuaSyncedRead::GetVectorFromHeading(lua_State* L)
  */
 int LuaSyncedRead::GetFacingFromHeading(lua_State* L)
 {
-	lua_pushnumber(L, ::GetFacingFromHeading(static_cast<short>(luaL_checkint(L, 1))));
+	lua_pushnumber(L, ::GetFacingFromHeading(static_cast<short>(spring::SyncedFloatToInt(luaL_checknumber(L, 1)))));
 	return 1;
 }
 
@@ -1439,7 +1440,7 @@ int LuaSyncedRead::GetFacingFromHeading(lua_State* L)
  */
 int LuaSyncedRead::GetHeadingFromFacing(lua_State* L)
 {
-	lua_pushnumber(L, ::GetHeadingFromFacing(luaL_checknumber(L, 1)));
+	lua_pushnumber(L, ::GetHeadingFromFacing(spring::SyncedFloatToInt(luaL_checknumber(L, 1))));
 	return 1;
 }
 
