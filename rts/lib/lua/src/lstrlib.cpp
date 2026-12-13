@@ -18,6 +18,7 @@
 
 #include "lauxlib.h"
 #include "lualib.h"
+#include "System/SafeUtil.h"
 
 
 /* macro to `unsign' a character */
@@ -774,7 +775,7 @@ static int str_format (lua_State *L) {
       strfrmt = scanformat(L, strfrmt, form);
       switch (*strfrmt++) {
         case 'c': {
-          sprintf(buff, form, (int)luaL_checknumber(L, arg));
+          sprintf(buff, form, spring::SyncedFloatToInt(luaL_checknumber(L, arg)));
           break;
         }
         case 'd':  case 'i': {
