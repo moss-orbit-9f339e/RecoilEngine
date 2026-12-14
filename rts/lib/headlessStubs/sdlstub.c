@@ -115,11 +115,18 @@ bool SDL_SetWindowRelativeMouseMode(SDL_Window* window, bool enabled) { return t
 void SDL_WarpMouseInWindow(SDL_Window* window, float x, float y) {
 }
 
+SDL_Window* SDL_GetMouseFocus(void) { return NULL; }
+bool SDL_ShowWindow(SDL_Window* window) { return true; }
+
 bool SDL_HideWindow(SDL_Window* window) {
 	return true;
 }
 
 bool SDL_SetWindowFullscreen(SDL_Window* window, bool fullscreen) {
+	return true;
+}
+
+bool SDL_SyncWindow(SDL_Window* window) {
 	return true;
 }
 
@@ -345,36 +352,47 @@ SDL_Gamepad *SDL_GetGamepadFromID(SDL_JoystickID joyid) {
 	return NULL;
 }
 
+// SDL_free is a no-op here. Keep the lists and mode alive for all callers.
+static SDL_DisplayMode stubMode = {
+	.displayID = 1,
+	.format = SDL_PIXELFORMAT_RGB24,
+	.w = 640,
+	.h = 480,
+	.pixel_density = 1.0f,
+	.refresh_rate = 100.0f,
+	.refresh_rate_numerator = 100,
+	.refresh_rate_denominator = 1,
+};
+
 const SDL_DisplayMode* SDL_GetCurrentDisplayMode(SDL_DisplayID displayID) {
-	static SDL_DisplayMode stubMode = {0};
-	stubMode.format = SDL_PIXELFORMAT_RGB24;
-	stubMode.w = 640;
-	stubMode.h = 480;
-	stubMode.refresh_rate = 100;
 	return &stubMode;
 }
 
 const SDL_DisplayMode* SDL_GetWindowFullscreenMode(SDL_Window* window) {
-	static SDL_DisplayMode stubMode = {0};
-	stubMode.format = SDL_PIXELFORMAT_RGB24;
-	stubMode.w = 640;
-	stubMode.h = 480;
-	stubMode.refresh_rate = 100;
-	return &stubMode;
+	return NULL;
+}
+
+bool SDL_GetClosestFullscreenDisplayMode(SDL_DisplayID display, int w, int h, float refreshRate, bool highDensity, SDL_DisplayMode* closest) {
+	if (!closest || display != stubMode.displayID)
+		return false;
+	*closest = stubMode;
+	return true;
 }
 
 SDL_DisplayID SDL_GetDisplayForWindow(SDL_Window* window) {
-	return 0;
+	return stubMode.displayID;
 }
 
 SDL_DisplayID* SDL_GetDisplays(int* count) {
-	if (count) *count = 0;
-	return NULL;
+	static SDL_DisplayID displays[] = {1, 0};
+	if (count) *count = 1;
+	return displays;
 }
 
 SDL_DisplayMode** SDL_GetFullscreenDisplayModes(SDL_DisplayID display, int* count) {
-	if (count) *count = 0;
-	return NULL;
+	static SDL_DisplayMode* modes[] = {&stubMode, NULL};
+	if (count) *count = 1;
+	return modes;
 }
 
 bool SDL_GetDisplayBounds(SDL_DisplayID display, SDL_Rect* rect) {
@@ -451,6 +469,10 @@ bool SDL_SetHint(const char* name, const char* value) {
 
 bool SDL_SetTextInputArea(SDL_Window* window, const SDL_Rect* rect, int cursor) {
 	return true;
+}
+
+bool SDL_TextInputActive(SDL_Window* window) {
+	return false;
 }
 
 bool SDL_StartTextInput(SDL_Window* window) {

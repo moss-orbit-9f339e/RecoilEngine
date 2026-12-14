@@ -88,15 +88,7 @@ CMouseHandler::CMouseHandler()
 
 	UpdateCursorCameraDir();
 
-#ifndef __APPLE__
 	hardwareCursor = configHandler->GetBool("HardwareCursor");
-#endif
-
-	crossSize      = configHandler->GetFloat("CrossSize");
-	crossAlpha     = configHandler->GetFloat("CrossAlpha");
-	crossMoveScale = configHandler->GetFloat("CrossMoveScale") * 0.005f;
-
-	doubleClickTime = configHandler->GetFloat("DoubleClickTime") / 1000.0f;
 
 	ConfigUpdate();
 
@@ -109,6 +101,10 @@ CMouseHandler::CMouseHandler()
 		"MouseDragFrontCommandThreshold",
 		"InvertMouse",
 		"ScrollWheelSpeed",
+		"CrossSize",
+		"CrossAlpha",
+		"CrossMoveScale",
+		"DoubleClickTime",
 	});
 }
 
@@ -818,7 +814,7 @@ void CMouseHandler::Update()
 }
 
 
-void CMouseHandler::WarpMouse(int x, int y)
+void CMouseHandler::WarpMouse(int x, int y, bool moveSystemPointer)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (locked)
@@ -826,6 +822,11 @@ void CMouseHandler::WarpMouse(int x, int y)
 
 	lastx = x + globalRendering->viewPosX;
 	lasty = y;
+
+	if (!moveSystemPointer) {
+		mouseInput->SetPos({lastx, lasty});
+		return;
+	}
 
 	// WarpPos temporarily hides the SDL cursor on Wayland. Rebind the hardware
 	// cursor during the next update, after SDL has processed the warp.
@@ -882,15 +883,21 @@ void CMouseHandler::HideMouse()
 void CMouseHandler::ToggleMiddleClickScroll()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
-	if (locked) {
-		ShowMouse();
-	} else {
-		HideMouse();
-	}
-
 	locked = !locked;
 	mmbScroll = !mmbScroll;
 	ignoreMove = mmbScroll;
+
+	if (locked) {
+		HideMouse();
+	} else {
+		ShowMouse();
+
+		const int2 cursorPos = GetViewMouseCenter();
+		lastx = cursorPos.x;
+		lasty = cursorPos.y;
+		mouseInput->SetWarpPos(cursorPos);
+		UpdateCursorCameraDir();
+	}
 }
 
 
@@ -1208,4 +1215,10 @@ void CMouseHandler::ConfigUpdate()
 	invertMouse = configHandler->GetBool("InvertMouse");
 	miniMapMouseWheel = configHandler->GetBool("MiniMapMouseWheel");
 	scrollWheelSpeed = configHandler->GetFloat("ScrollWheelSpeed");
+
+	crossSize = configHandler->GetFloat("CrossSize");
+	crossAlpha = configHandler->GetFloat("CrossAlpha");
+	crossMoveScale = configHandler->GetFloat("CrossMoveScale") * 0.005f;
+
+	doubleClickTime = configHandler->GetFloat("DoubleClickTime") / 1000.0f;
 }

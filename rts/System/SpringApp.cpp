@@ -131,6 +131,7 @@ DEFINE_bool_EX  (gen_fontconfig,     "gen-fontconfig",     false, "Generate font
 DEFINE_bool     (fullscreen,                               false, "Run in fullscreen mode");
 DEFINE_bool     (window,                                   false, "Run in windowed mode");
 DEFINE_bool     (hidden,                                   false, "Start in background (minimised, no taskbar entry)");
+DEFINE_bool_EX  (background_window,  "background-window",  false, "Like headless, but for unattended runs that need rendering: the window opens without focus and behind other windows, and never minimizes, maximizes or goes fullscreen");
 DEFINE_bool     (nocolor,                                  false, "Disables colorized stdout");
 DEFINE_string   (server,                                   "",    "Set listening IP for server");
 DEFINE_bool     (textureatlas,                             false, "Dump each finalized textureatlas in textureatlasN.tga");
@@ -244,6 +245,7 @@ bool SpringApp::Init()
 	LuaMemPool::InitStatic(configHandler->GetBool("UseLuaMemPools"));
 
 	CGlobalRendering::InitStatic();
+	globalRendering->backgroundWindow = FLAGS_background_window;
 	globalRendering->SetFullScreen(FLAGS_window, FLAGS_fullscreen);
 
 	if (!InitPlatformLibs())
@@ -253,6 +255,7 @@ bool SpringApp::Init()
 
 	// populate params
 	globalConfig.Init();
+	globalConfig.InitConfigNotify();
 
 	// Install Watchdog (must happen after time epoch is set)
 	Watchdog::Install();
@@ -1059,6 +1062,8 @@ void SpringApp::Kill(bool fromRun)
 	CBitmap::KillPool();
 	CLuaSocketRestrictions::KillStatic();
 
+	globalConfig.RemoveConfigNotify();
+
 	// also gets rid of configHandler
 	FileSystemInitializer::Cleanup();
 	DataDirLocater::FreeInstance();
@@ -1072,6 +1077,26 @@ void SpringApp::Kill(bool fromRun)
 	killedCount -= 1;
 }
 
+
+// close button, Alt+F4, SDL_QUIT; quitforce and Spring.Quit set globalQuit directly and skip this
+static void RequestQuit()
+{
+	if (gu->globalQuit)
+		return;
+
+	// don't call into Lua while loading, events are pumped from the load thread and handles are still registering
+	if (game != nullptr && !game->IsDoneLoading()) {
+		gu->globalQuit = true;
+		return;
+	}
+
+	if (!eventHandler.AllowQuit()) {
+		LOG("[SpringApp::%s] quit vetoed by Lua (AllowQuit), use /quitforce to override", __func__);
+		return;
+	}
+
+	gu->globalQuit = true;
+}
 
 bool SpringApp::MainEventHandler(const SDL_Event& event)
 {
@@ -1221,21 +1246,24 @@ bool SpringApp::MainEventHandler(const SDL_Event& event)
 			LOG("[SpringApp::%s][SDL_EVENT_WINDOW_DISPLAY_CHANGED] to display %d\n", __func__, event.window.data1);
 			// try to reinit GL context
 			globalRendering->MakeCurrentContext(false);
+			globalRendering->UpdateDisplayPeriod();
 		} break;
 
 		case SDL_EVENT_WINDOW_CLOSE_REQUESTED: {
-			gu->globalQuit = true;
+			RequestQuit();
 		} break;
 		case SDL_EVENT_AUDIO_DEVICE_REMOVED: {
 			LOG("[SpringApp::%s][SDL_EVENT_AUDIO_DEVICE_REMOVED][1] which=%u, recording=%u", __func__, (unsigned)event.adevice.which, (unsigned)event.adevice.recording);
-			sound->DeviceChanged(event.adevice.which);
+			if (!event.adevice.recording)
+				sound->DeviceChanged(event.adevice.which, false);
 		} break;
 		case SDL_EVENT_AUDIO_DEVICE_ADDED: {
 			LOG("[SpringApp::%s][SDL_EVENT_AUDIO_DEVICE_ADDED][1] which=%u, recording=%u", __func__, (unsigned)event.adevice.which, (unsigned)event.adevice.recording);
-			sound->DeviceChanged(event.adevice.which);
+			if (!event.adevice.recording)
+				sound->DeviceChanged(event.adevice.which, true);
 		} break;
 		case SDL_EVENT_QUIT: {
-			gu->globalQuit = true;
+			RequestQuit();
 		} break;
 		case SDL_EVENT_TEXT_EDITING: {
 			if (activeController != nullptr)
