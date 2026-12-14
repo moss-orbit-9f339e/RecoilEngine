@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Rendering/GL/DrawThread.h"
 #include "Rendering/GL/myGL.h"
 
 #include <Rml/Backends/RmlUi_Backend.h>
@@ -1630,6 +1631,8 @@ void CGame::DrawInputReceivers()
 			// this has MANUAL ordering, draw it last (front-most)
 			SCOPED_TIMER("Draw::Screen::DrawScreen");
 			SCOPED_GL_DEBUGGROUP("Draw::Screen::DrawScreen");
+			if (playing && !gameOver && !videoCapturing->AllowRecord())
+				GL::DrawThread::Begin();
 			luaInputReceiver->Draw();
 		}
 	} else {
@@ -1649,6 +1652,11 @@ void CGame::DrawInterfaceWidgets()
 {
 	RECOIL_DETAILED_TRACY_ZONE;
 	if (hideInterface)
+		return;
+
+	// An empty font batch still queries GL state, draining the entire UI.
+	if (GL::DrawThread::Recording() && !showClock && !showFPS && !showSpeed &&
+	    playerRoster.GetSortType() == PlayerRoster::Disabled)
 		return;
 
 	smallFont->Begin();
@@ -1739,6 +1747,7 @@ void CGame::StartPlaying()
 static const char* const tracingSimFrameName = "SimFrame";
 
 void CGame::SimFrame() {
+	GL::DrawThread::Start(gs->frameNum + 1);
 	ENTER_SYNCED_CODE();
 	ASSERT_SYNCED(gsRNG.GetGenState());
 
@@ -1865,6 +1874,7 @@ void CGame::SimFrame() {
 	eventHandler.DbgTimingInfo(TIMING_SIM, lastFrameTime, lastSimFrameTime);
 
 	FrameMarkEnd(tracingSimFrameName);
+	GL::DrawThread::Finish();
 
 	#ifdef HEADLESS
 	{

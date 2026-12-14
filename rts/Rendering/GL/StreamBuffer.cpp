@@ -1,3 +1,4 @@
+#include "Rendering/GL/DrawThread.h"
 #include "StreamBuffer.h"
 
 #include "VBO.h"
@@ -52,12 +53,14 @@ IStreamBufferConcept::IStreamBufferConcept(StreamBufferCreationParams p, std::st
 void IStreamBufferConcept::QueueLockBuffer(GLsync& syncObj) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	GL::DrawThread::BeforeBufferUse();
 	lockList.emplace_back(&syncObj);
 }
 
 void IStreamBufferConcept::WaitBuffer(GLsync& syncObj) const
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	GL::DrawThread::BeforeBufferUse();
 	if (!glIsSync(syncObj))
 		return;
 

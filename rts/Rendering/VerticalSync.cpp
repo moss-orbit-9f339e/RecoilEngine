@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Rendering/GL/DrawThread.h"
 #include <string>
 
 #include "VerticalSync.h"
@@ -49,6 +50,7 @@ void CVerticalSync::ConfigNotify(const std::string& key, const std::string& valu
 
 void CVerticalSync::Toggle()
 {
+	GL::DrawThread::Finish();
 	// no-arg switch, select smallest interval
 	switch (std::clamp(SDL_GL_GetSwapInterval(), -1, 1)) {
 		case -1: { SetInterval( 0); } break;
@@ -66,6 +68,7 @@ void CVerticalSync::SetInterval(int i)
 	if ((i = std::clamp(i, MAX_ADAPTIVE_INTERVAL, MAX_STANDARD_INTERVAL)) == interval)
 		return;
 
+	GL::DrawThread::Finish();
 	configHandler->Set("VSync", interval = i);
 
 	#if defined HEADLESS

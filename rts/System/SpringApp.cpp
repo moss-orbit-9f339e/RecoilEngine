@@ -1,5 +1,6 @@
 /* This file is part of the Spring engine (GPL v2 or later), see LICENSE.html */
 
+#include "Rendering/GL/DrawThread.h"
 #include <functional>
 #include <iostream>
 #include <chrono>
@@ -901,12 +902,14 @@ bool SpringApp::Update()
 	// sic; Update can set the controller to null
 	retc = (        activeController == nullptr || activeController->Update());
 
+	GL::DrawThread::Finish(); // no tick, or controller changed
 	auto lock = CLoadLock::GetUniqueLock();
 	swap = (retc && activeController != nullptr && activeController->Draw());
 	#endif
 
 	// always swap by default, not doing so can upset some drivers
-	globalRendering->SwapBuffers(swap, false);
+	if (!GL::DrawThread::DeferSwap(swap))
+		globalRendering->SwapBuffers(swap, false);
 	return retc;
 }
 
@@ -934,6 +937,8 @@ int SpringApp::Run()
 			input.PushEvents();
 
 			// move to clear global data if a save is queued
+			if (!globalSaveFileData.name.empty() || gu->globalReload)
+				GL::DrawThread::Finish();
 			ILoadSaveHandler::CreateSave(std::move(globalSaveFileData));
 
 			if (gu->globalReload) {
@@ -958,6 +963,7 @@ int SpringApp::Run()
 	}
 
 	try {
+		GL::DrawThread::Shutdown();
 		Kill(true);
 	} CATCH_SPRING_ERRORS
 
@@ -1101,6 +1107,7 @@ bool SpringApp::MainEventHandler(const SDL_Event& event)
 {
 	switch (event.type) {
 		case SDL_WINDOWEVENT: {
+			GL::DrawThread::Finish();
 			switch (event.window.event) {
 				case SDL_WINDOWEVENT_MOVED: {
 					LOG("[SpringApp::%s][SDL_WINDOWEVENT_MOVED][1] di=%d, ssx=%d, ssy=%d, wsx=%d, wsy=%d, wpx=%d, wpy=%d"
