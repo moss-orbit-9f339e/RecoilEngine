@@ -187,7 +187,7 @@ else  (UNIX AND NOT MINGW)
 		endif()
 		set(CMAKE_PREFIX_PATH ${MINGWLIBS})
 		include_directories(${MINGWLIBS}/include)
-		set(CMAKE_LIBRARY_PATH ${MINGWLIBS}/lib)
+		set(CMAKE_LIBRARY_PATH "${MINGWLIBS}/lib" "${MINGWLIBS}/dll")
 
 		# some cross-compile fixes
 		set(CMAKE_FIND_ROOT_PATH ${MINGWLIBS} ${CMAKE_FIND_ROOT_PATH})
