@@ -98,10 +98,11 @@ find_library(ILU_LIBRARIES
 # Need additional dependencies if building statically
 if(PREFER_STATIC_LIBS)
   prefer_static_libs()
-  find_package(PNG QUIET)
-  find_package(TIFF QUIET)
-  find_package(JPEG QUIET)
-  find_package(GIF QUIET)
+  find_package(PNG 1.6.37 QUIET)
+  find_package(TIFF 4.1.0 QUIET)
+  # libjpeg-turbo in RecoilEngineLibs provides the libjpeg 6b ABI.
+  find_package(JPEG 62 QUIET)
+  find_package(GIF 5.2.1 QUIET)
   unprefer_static_libs()
   
   FIND_PACKAGE_HANDLE_STANDARD_ARGS(DevIL DEFAULT_MSG
