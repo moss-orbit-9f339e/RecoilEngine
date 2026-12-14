@@ -227,8 +227,11 @@ void CProjectileHandler::UpdateProjectilesImpl()
 	else {
 		SCOPED_TIMER("Sim::Projectiles::UpdateUnsyncedMT");
 
-		// projectiles spawned during the pass (CExpGenSpawner) are appended past numProjectiles
-		const int numProjectiles = pc.size();
+		// Spawns during Update can reallocate pc. Read this snapshot on the workers
+		// and count new projectiles past numProjectiles after the pass.
+		static std::vector<CProjectile*> updateList;
+		updateList = pc.GetData();
+		const int numProjectiles = updateList.size();
 		const int numChunks = (numProjectiles + UNSYNCED_UPDATE_CHUNK_SIZE - 1) / UNSYNCED_UPDATE_CHUNK_SIZE;
 
 		unsyncedChunkSums.resize(numChunks);
@@ -237,7 +240,7 @@ void CProjectileHandler::UpdateProjectilesImpl()
 			UnsyncedChunkSums sums;
 
 			for (int i = chunk * UNSYNCED_UPDATE_CHUNK_SIZE, e = std::min(i + UNSYNCED_UPDATE_CHUNK_SIZE, numProjectiles); i < e; ++i) {
-				CProjectile* p = pc[i];
+				CProjectile* p = updateList[i];
 				assert(p != nullptr);
 
 				MAPPOS_SANITY_CHECK(p->pos);
