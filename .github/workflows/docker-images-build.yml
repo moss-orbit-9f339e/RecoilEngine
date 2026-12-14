@@ -12,9 +12,11 @@ on:
       - master
     paths:
       - "docker-build-v2/images/**"
+      - "RECOIL_LIBS_VERSION"
   pull_request:
     paths:
       - "docker-build-v2/images/**"
+      - "RECOIL_LIBS_VERSION"
 jobs:
   build-images:
     if: github.repository == 'beyond-all-reason/RecoilEngine' || github.event_name == 'workflow_dispatch'

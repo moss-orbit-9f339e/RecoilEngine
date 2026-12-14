@@ -11,7 +11,7 @@ if [[ $(id -u) -eq 0 && -z "${SKIP_ROOT_CHECK:-}" ]]; then
   exit 2
 fi
 
-USAGE="Usage: $0 [-h|--help] [--configure|--compile] [-j|--jobs {number_of_jobs}] [--arch {arm64|amd64}] {windows|linux} [--local-libs <path>] [cmake_flag...]"
+USAGE="Usage: $0 [-h|--help] [--configure|--compile] [-j|--jobs {number_of_jobs}] [--arch {arm64|amd64}] [--local-libs <path>] {windows|linux} [cmake_flag...]"
 export CONFIGURE=true
 export COMPILE=true
 export CMAKE_BUILD_PARALLEL_LEVEL=
@@ -56,7 +56,11 @@ while (( $# > 0 )); do
       ;;
     --local-libs)
       shift
-      LOCAL_LIBS_PATH="$1"
+      if [[ -z "${1:-}" || ! -d "$1" ]]; then
+        echo "--local-libs requires an existing directory" >&2
+        exit 1
+      fi
+      LOCAL_LIBS_PATH="$(cd -- "$1" && pwd)"
       shift
       ;;
     -j|--jobs)
@@ -127,7 +131,6 @@ mkdir -p build-$PLATFORM .cache/ccache-$PLATFORM
 # Resolve local libs path to absolute and validate
 LOCAL_LIBS_MOUNT=()
 if [[ -n "$LOCAL_LIBS_PATH" ]]; then
-  LOCAL_LIBS_PATH="$(cd "$LOCAL_LIBS_PATH" && pwd)"
   case "$PLATFORM" in
     amd64-linux)    LOCAL_LIBS_TRIPLET="x64-linux" ;;
     arm64-linux)    LOCAL_LIBS_TRIPLET="arm64-linux" ;;

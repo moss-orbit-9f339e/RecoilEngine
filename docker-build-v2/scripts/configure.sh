@@ -3,7 +3,12 @@
 # Pass MINGWLIBS when libs are mounted via --local-libs (at /build/recoil-libs).
 MINGWLIBS_FLAG=()
 if [ -d /build/recoil-libs ]; then
-    MINGWLIBS_FLAG=(-DMINGWLIBS=/build/recoil-libs)
+    if [[ $ENGINE_PLATFORM == *-windows ]]; then
+        MINGWLIBS_FLAG=(-DMINGWLIBS=/build/recoil-libs)
+    else
+        export CMAKE_PREFIX_PATH=/build/recoil-libs/
+        export PKG_CONFIG_LIBDIR=/build/recoil-libs/lib/pkgconfig
+    fi
 fi
 
 cmake --fresh -S /build/src -B /build/out \
