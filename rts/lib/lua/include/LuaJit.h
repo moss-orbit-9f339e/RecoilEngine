@@ -5,6 +5,7 @@
 
 // Optional LuaUI implementation. The engine always uses the Recoil API.
 lua_State* LuaJitOpen(lua_Alloc alloc, void* data, bool trace);
+int LuaJitTraceCount(lua_State* L);
 bool LuaJitState(const lua_State* L);
 void* LuaContextUserData(const lua_State* L);
 bool LuaHasErrorHandler(lua_State* L);

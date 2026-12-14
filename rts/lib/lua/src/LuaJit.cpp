@@ -44,6 +44,12 @@ lua_State* LuaJitOpen(lua_Alloc alloc, void* data, bool trace)
 	return nullptr;
 }
 
+int LuaJitTraceCount(lua_State* L)
+{
+	LJ_CALL(luaJIT_live_traces, L);
+	return 0;
+}
+
 bool LuaJitState(const lua_State* L)
 {
 	return IsJit(L);

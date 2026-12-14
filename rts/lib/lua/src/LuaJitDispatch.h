@@ -23,6 +23,7 @@ static inline bool IsJit(const lua_State* L)
 // signatures and declare the numeric conversions at their actual widths.
 namespace lj {
 extern "C" {
+	int luaJIT_live_traces(lua_State*);
 	int luaopen_jit(lua_State*);
 	int luaJIT_setmode(lua_State*, int, int);
 	int lua_loadx(lua_State*, lua_Reader, void*, const char*, const char*);
