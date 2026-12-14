@@ -72,6 +72,11 @@
 #include <string>
 
 
+CONFIG(int, LuaUIRuntime)
+	.defaultValue(0).minimumValue(0).maximumValue(2)
+	.description("LuaUI only. 0 = Recoil Lua, 1 = LuaJIT interpreter, 2 = LuaJIT with tracing. Requires a LuaJIT build.")
+	.readOnly(true);
+
 CONFIG(float, LuaGarbageCollectionMemLoadMult).defaultValue(1.33f).minimumValue(1.0f).maximumValue(100.0f).description("How much the amount of Lua memory in use increases the rate of garbage collection.");
 CONFIG(float, LuaGarbageCollectionRunTimeMult).defaultValue(5.0f).minimumValue(1.0f).description("How many milliseconds the garbage collected can run for in each GC cycle");
 
@@ -162,7 +167,17 @@ CLuaHandle::CLuaHandle(const string& _name, int _order, bool _userMode, bool _sy
 
 	currentCobArgs = nullptr;
 
-	L = LUA_OPEN(&D);
+	const bool ui = (!_synced && _userMode && _name == "LuaUI");
+	const int runtime = ui ? configHandler->GetInt("LuaUIRuntime") : 0;
+	L = (runtime == 0) ? nullptr : LuaJitOpen(spring_lua_alloc, &D, runtime == 2);
+	if (L == nullptr) {
+		if (runtime != 0)
+			LOG_L(L_WARNING, "[LuaUI] LuaJIT unavailable, using Recoil Lua");
+		L = LUA_OPEN(&D);
+	}
+
+	if (ui)
+		LOG("[LuaUI] runtime=%d", LuaJitState(L) ? runtime : 0);
 	L_GC = lua_newthread(L);
 
 	LUA_INSERT_CONTEXT(&D, LUAHANDLE_CONTEXTS[D.synced]);
