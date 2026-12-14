@@ -12,30 +12,15 @@ add_library(engineSystemNet STATIC
 		"${CMAKE_CURRENT_SOURCE_DIR}/UnpackPacket.cpp"
 	)
 
+option(RECOIL_ENABLE_CXX_MODULES "Use a C++ module for ProtocolDef in engineSystemNet" OFF)
 if(RECOIL_ENABLE_CXX_MODULES)
-	set(engineSystemNetModuleFiles
-		"${CMAKE_CURRENT_SOURCE_DIR}/Exception.cppm"
-		"${CMAKE_CURRENT_SOURCE_DIR}/ProtocolDef.cppm"
-		"${CMAKE_CURRENT_SOURCE_DIR}/RawPacket.cppm"
-		"${CMAKE_CURRENT_SOURCE_DIR}/PackPacket.cppm"
-		"${CMAKE_CURRENT_SOURCE_DIR}/UnpackPacket.cppm"
-		"${CMAKE_CURRENT_SOURCE_DIR}/Connection.cppm"
-		"${CMAKE_CURRENT_SOURCE_DIR}/LoopbackConnection.cppm"
-		"${CMAKE_CURRENT_SOURCE_DIR}/LocalConnection.cppm"
+	if(CMAKE_VERSION VERSION_LESS 3.28)
+		message(FATAL_ERROR "RECOIL_ENABLE_CXX_MODULES requires CMake 3.28 or newer")
+	endif()
+	# CMake diagnoses unsupported compiler and generator combinations during generation.
+	target_sources(engineSystemNet PRIVATE FILE_SET CXX_MODULES FILES ProtocolDef.cppm)
+	set_source_files_properties(ProtocolDef.cpp PROPERTIES
+		CXX_SCAN_FOR_MODULES ON
+		COMPILE_DEFINITIONS RECOIL_USE_CXX_MODULES
 	)
-
-	set_source_files_properties(${engineSystemNetModuleFiles}
-		PROPERTIES LANGUAGE CXX
-	)
-
-	set_target_properties(engineSystemNet
-		PROPERTIES CXX_SCAN_FOR_MODULES ON
-	)
-
-	target_include_directories(engineSystemNet
-	PUBLIC
-		"${Spring_SOURCE_DIR}/rts"
-	PRIVATE
-		"${Spring_SOURCE_DIR}/rts/lib/asio/include"
-)
 endif()
