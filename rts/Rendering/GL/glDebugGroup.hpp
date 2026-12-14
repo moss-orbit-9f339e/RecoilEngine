@@ -15,11 +15,13 @@ namespace GL {
 	public:
 		DebugGroupNoop(uint32_t id, const char* messsage) {}
 	};
-	class DebugGroupImpl : public DebugGroup {
+	class DebugGroupImpl final : public DebugGroup {
 	public:
 		DebugGroupImpl(uint32_t id, const char* messsage);
 		~DebugGroupImpl() override final;
 	};
 }
 
+// Named GL debug group for graphics debuggers. In Tracy builds it is also a Tracy GPU
+// zone of the same name (see glDebugGroup.cpp), so GPU time shows up next to the CPU zones.
 #define SCOPED_GL_DEBUGGROUP(name) const auto _UTIL_CONCAT(__scopedGLDebugGroup, __LINE__) = GL::DebugGroup::GetScoped(0x824A/*GL_DEBUG_SOURCE_APPLICATION*/ ,name)

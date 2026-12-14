@@ -17,6 +17,8 @@ class LuaUnsyncedRead {
 		static int GetReplayLength(lua_State* L);
 
 		static int GetGameName(lua_State* L);
+		static int GetReplayFilePath(lua_State* L);
+		static int GetReplayRecordingFilePath(lua_State* L);
 		static int GetMenuName(lua_State* L);
 
 		static int GetProfilerTimeRecord(lua_State* L);
@@ -29,7 +31,9 @@ class LuaUnsyncedRead {
 		static int GetFrameTimeOffset(lua_State* L);
 		static int GetGameSecondsInterpolated(lua_State* L);
 		static int GetLastUpdateSeconds(lua_State* L);
+		static int GetPresentedUpdateSeconds(lua_State* L);
 		static int GetVideoCapturingMode(lua_State* L);
+		static int GetPrevFrameSyncChecksum(lua_State* L);
 
 		static int GetNumDisplays(lua_State* L);
 		static int GetViewGeometry(lua_State* L);
@@ -95,6 +99,9 @@ class LuaUnsyncedRead {
 		static int GetTeamColor(lua_State* L);
 		static int GetTeamOrigColor(lua_State* L);
 
+		static int GetCustomPaletteColor(lua_State* L);
+		static int GetUnitPaletteIndex(lua_State* L);
+		static int GetFeaturePaletteIndex(lua_State* L);
 		static int GetLocalPlayerID(lua_State* L);
 		static int GetLocalTeamID(lua_State* L);
 		static int GetLocalAllyTeamID(lua_State* L);
@@ -107,9 +114,12 @@ class LuaUnsyncedRead {
 		static int GetBoxSelectionByEngine(lua_State* L);
 
 		static int IsGUIHidden(lua_State* L);
+		static int IsBackgroundWindow(lua_State* L);
 		static int HaveShadows(lua_State* L);
 		static int HaveAdvShading(lua_State* L);
 		static int GetWaterMode(lua_State* L);
+		static int GetSceneTargetInfo(lua_State* L);
+		static int TestDisplayTransforms(lua_State* L);
 		static int GetMapDrawMode(lua_State* L);
 		static int GetMapSquareTexture(lua_State* L);
 
@@ -131,6 +141,9 @@ class LuaUnsyncedRead {
 		static int GetTimer(lua_State* L);
 		static int GetTimerMicros(lua_State* L);
 		static int GetFrameTimer(lua_State* L);
+		static int GetLastSwapBuffersEnd(lua_State* L);
+		static int GetLastSwapBuffersDuration(lua_State* L);
+		static int GetDisplayTiming(lua_State* L);
 		static int DiffTimers(lua_State* L);
 
 		static int GetDrawSeconds(lua_State* L);

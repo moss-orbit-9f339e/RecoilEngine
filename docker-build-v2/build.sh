@@ -97,6 +97,31 @@ if ! [[ "$PLATFORM" =~ ^(amd64-windows|amd64-linux|arm64-linux)$ ]]; then
 fi
 
 cd "$(dirname "$(readlink -f "$0")")/.."
+
+# The engine uses git submodules quite extensively and it's a common noob trap
+# that people forget to update and initialize them. Let's block the build when
+# we detect that it's the case and allow to continue after creation of escape
+# hatch file.
+UNSYNCED_SUBMODULES="$(git submodule status --recursive | { grep -E '^(\+|-)' || test $? = 1; } | awk '{ print " - " $2 }')"
+if [[ -n "$UNSYNCED_SUBMODULES" ]]; then
+  echo "WARNING: You have unsynced git submodules!"
+  echo ""
+  echo "$UNSYNCED_SUBMODULES"
+  echo ""
+  echo "Running following command should be sufficient to synchronize them:"
+  echo ""
+  echo "  git submodule update --init --recursive"
+  echo ""
+  if [[ -f ".i-understand-git-submodules.txt" ]]; then
+    echo "Continuing the build because .i-understand-git-submodules.txt file exists."
+  else
+    echo 'If that is intended and you know what you are doing create `.i-understand-git-submodules.txt` file to skip this warning.'
+    echo ""
+    echo "Exiting the build."
+    exit 1
+  fi
+fi
+
 mkdir -p build-$PLATFORM .cache/ccache-$PLATFORM
 
 # Resolve local libs path to absolute and validate
@@ -183,52 +208,56 @@ if [[ "$GIT_DIR" != "$GIT_COMMON_DIR" ]]; then
   WORKTREE_MOUNTS="-v $GIT_COMMON_DIR:$GIT_COMMON_DIR:ro"
 fi
 
-TTY_FLAG="-it"
-if [[ ! -t 0 ]]; then
-  TTY_FLAG=""
+# Docker's -t requires stdin AND stdout to be TTYs; in CI, pipes, or agent
+# contexts one or both are missing and docker errors out with "the input
+# device is not a TTY". Only add -t when it's safe; -i is harmless either
+# way (non-interactive stdin just sees EOF).
+TTY_FLAG=
+if [[ -t 0 && -t 1 ]]; then
+  TTY_FLAG=-t
 fi
 
-$RUNTIME run --platform=linux/$ARCH $TTY_FLAG --rm \
-     -v "$CWD${P}":/build/src:z,ro \
-     -v "$CWD${P}.cache${P}ccache-$PLATFORM":/build/cache:z,rw \
-     -v "$CWD${P}build-$PLATFORM":/build/out:z,rw \
-     "${LOCAL_LIBS_MOUNT[@]}" \
-     $UID_FLAGS \
-     $WORKTREE_MOUNTS \
-     -e CONFIGURE \
-     -e COMPILE \
-     -e CMAKE_BUILD_PARALLEL_LEVEL \
-     "${EXTRA_ARGS[@]}" \
-     $IMAGE \
-     bash -c '
- set -e
+$RUNTIME run --platform=linux/$ARCH -i $TTY_FLAG --rm \
+    -v "$CWD${P}":/build/src:z,ro \
+    -v "$CWD${P}.cache${P}ccache-$PLATFORM":/build/cache:z,rw \
+    -v "$CWD${P}build-$PLATFORM":/build/out:z,rw \
+    "${LOCAL_LIBS_MOUNT[@]}" \
+    $UID_FLAGS \
+    $WORKTREE_MOUNTS \
+    -e CONFIGURE \
+    -e COMPILE \
+    -e CMAKE_BUILD_PARALLEL_LEVEL \
+    "${EXTRA_ARGS[@]}" \
+    $IMAGE \
+    bash -c '
+set -e
 
- if [[ "$(id -u)" != "$(stat -c %u /build/src)" ]]; then
-   echo "Error: Inside the container, the user ($(id -u)) does not match"
-   echo "the owner of the source code files ($(stat -c %u /build/src))."
-   echo ""
-   echo "This likely means that the script failed to apply heuristics and"
-   echo "set flags for the runtime correctly. Please report this issue on"
-   echo "GitHub and include information about your environment and output"
-   echo "of \`docker info\`."
-   echo ""
-   echo "As a workaround, try setting the environment variable"
-   echo "FORCE_UID_FLAGS=1 or FORCE_NO_UID_FLAGS=1."
-   exit 1
- fi
+if [[ "$(id -u)" != "$(stat -c %u /build/src)" ]]; then
+  echo "Error: Inside the container, the user ($(id -u)) does not match"
+  echo "the owner of the source code files ($(stat -c %u /build/src))."
+  echo ""
+  echo "This likely means that the script failed to apply heuristics and"
+  echo "set flags for the runtime correctly. Please report this issue on"
+  echo "GitHub and include information about your environment and output"
+  echo "of \`docker info\`."
+  echo ""
+  echo "As a workaround, try setting the environment variable"
+  echo "FORCE_UID_FLAGS=1 or FORCE_NO_UID_FLAGS=1."
+  exit 1
+fi
 
- cd /build/src/docker-build-v2/scripts
- $CONFIGURE && ./configure.sh "$@"
- if $COMPILE; then
-   if $CONFIGURE; then
-     ./compile.sh
-   else
-     ./compile.sh "$@"
-   fi
-   # When compiling for windows, we must strip debug info because windows does
-   # not handle the output binary size...
-   if [[ $ENGINE_PLATFORM =~ .*windows ]]; then
-     ./split-debug-info.sh
-   fi
- fi
- ' -- "$@"
+cd /build/src/docker-build-v2/scripts
+$CONFIGURE && ./configure.sh "$@"
+if $COMPILE; then
+  if $CONFIGURE; then
+    ./compile.sh
+  else
+    ./compile.sh "$@"
+  fi
+  # When compiling for windows, we must strip debug info because windows does
+  # not handle the output binary size...
+  if [[ $ENGINE_PLATFORM =~ .*windows ]]; then
+    ./split-debug-info.sh
+  fi
+fi
+' -- "$@"

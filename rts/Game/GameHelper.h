@@ -14,10 +14,11 @@
 
 #include <array>
 #include <bit>
-#include <vector>
 #include <memory>
 #include <variant>
 #include <type_traits>
+
+class CGameHelper;
 
 class CUnit;
 class CWeapon;
@@ -27,6 +28,10 @@ class CMobileCAI;
 struct UnitDef;
 struct MoveDef;
 struct BuildInfo;
+
+namespace QueuedBuildOverlap {
+	enum class Result;
+}
 
 class ExplosionHitObject {
 private:
@@ -153,6 +158,10 @@ public:
 		const int2& zrange
 	);
 
+	/// Classify a queued-build conflict as cancellation, rejected overlap, or
+	/// no conflict. The occupied-cell test is directional and yardmap-aware.
+	static QueuedBuildOverlap::Result TestQueuedBuildOverlap(const BuildInfo& queuedBuild, const BuildInfo& buildInfo);
+
 	///< test whether a blocked map square has a build override
 	static bool TestBlockSquareForBuildOnly(
 		const CSolidObject *blockingObject,
@@ -177,9 +186,7 @@ public:
 		CFeature*&,
 		int allyteam,
 		bool synced,
-		std::vector<float3>* canbuildpos = nullptr,
-		std::vector<float3>* featurepos = nullptr,
-		std::vector<float3>* nobuildpos = nullptr,
+		std::vector<uint8_t>* statuses = nullptr,
 		const std::vector<Command>* commands = nullptr,
 		int threadOwner = 0
 	);

@@ -50,6 +50,9 @@ static inline void glColorf4(const float4& v)     { glColor4f(v.r, v.g, v.b, v.a
 static inline void glTranslatef3(const float3& v) { glTranslatef(v.r, v.g, v.b); }
 static inline void glColorf4(const float3& v, const float alpha) { glColor4f(v.r, v.g, v.b, alpha); }
 
+// timer queries are core since OpenGL 3.3, older contexts need ARB_timer_query
+static inline bool GLTimerQueriesSupported() { return GLAD_GL_VERSION_3_3 || GLAD_GL_ARB_timer_query; }
+
 typedef   void   (*   glOrthoFuncPtr) (GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble near, GLdouble far);
 typedef   void   (*gluOrtho2DFuncPtr) (GLdouble left, GLdouble right, GLdouble bottom, GLdouble top);
 typedef   void   (* glFrustumFuncPtr) (GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble near, GLdouble far);
@@ -143,18 +146,16 @@ struct SDrawElementsIndirectCommand {
 
 struct SInstanceData {
 	SInstanceData() = default;
-	SInstanceData(uint32_t matOffset_, uint8_t teamIndex, uint8_t drawFlags, uint16_t numPieces, uint32_t uniOffset_, uint32_t bposeMatOffset_)
-		: matOffset{ matOffset_ }                         // updated during the following draw frames
-		, uniOffset{ uniOffset_ }                         // updated during the following draw frames
-		, info{ teamIndex, drawFlags                      // not updated during the following draw frames
-			, static_cast<uint8_t>((numPieces >> 8) & 0xFF)
-			, static_cast<uint8_t>((numPieces     ) & 0xFF) }
-		, bposeMatOffset { bposeMatOffset_ }              // updated during the following draw frames
+	SInstanceData(uint32_t matOffset_, uint16_t auxInfo_, uint16_t numPieces_, uint32_t uniOffset_, uint32_t bposeMatOffset_)
+		: matOffset{ matOffset_ }            // updated during the following draw frames
+		, uniOffset{ uniOffset_ }            // updated during the following draw frames
+		, info{ auxInfo_, numPieces_ }       // not updated during the following draw frames
+		, bposeMatOffset { bposeMatOffset_ } // updated during the following draw frames
 	{}
 
 	uint32_t matOffset;
 	uint32_t uniOffset;
-	std::array<uint8_t, 4> info;
+	std::array<uint16_t, 2> info; // u32 {paletteIndex[0:10], reserved[11:15], numPieces[16:31]}
 	uint32_t bposeMatOffset;
 };
 
