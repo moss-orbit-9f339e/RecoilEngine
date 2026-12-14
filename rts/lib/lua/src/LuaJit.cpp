@@ -3,6 +3,30 @@
 #include "LuaJitDispatch.h"
 #include "lstate.h"
 
+#ifdef RECOIL_LUAUI_JIT
+static bool StartCompiler(lua_State* L, bool trace)
+{
+	// luaJIT_setmode alone toggles a flag but leaves CPU detection and
+	// trace parameters uninitialized. Do this first, on an empty state.
+	lj::lua_pushcclosure(L, lj::luaopen_jit, 0);
+	if (lj::lua_pcall(L, 0, 0, 0) != 0)
+		return false;
+
+	// No other libraries are loaded yet. Discard all compiler controls
+	// including the preloaded profiling and introspection modules.
+	lj::lua_pushnil(L);
+	lj::lua_setfield(L, LUA_GLOBALSINDEX, "jit");
+	lj::lua_pushnil(L);
+	lj::lua_setfield(L, LUA_REGISTRYINDEX, "_LOADED");
+	lj::lua_pushnil(L);
+	lj::lua_setfield(L, LUA_REGISTRYINDEX, "_PRELOAD");
+
+	constexpr int engineOn = 0x0100;
+	constexpr int engineOff = 0x0000;
+	return lj::luaJIT_setmode(L, 0, trace ? engineOn : engineOff) != 0;
+}
+#endif
+
 lua_State* LuaJitOpen(lua_Alloc alloc, void* data, bool trace)
 {
 #ifdef RECOIL_LUAUI_JIT
@@ -12,9 +36,7 @@ lua_State* LuaJitOpen(lua_Alloc alloc, void* data, bool trace)
 	if (L == nullptr)
 		return nullptr;
 
-	constexpr int engineOn = 0x0100;
-	constexpr int engineOff = 0x0000;
-	if (IsJit(L) && lj::luaJIT_setmode(L, 0, trace ? engineOn : engineOff))
+	if (IsJit(L) && StartCompiler(L, trace))
 		return L;
 
 	lj::lua_close(L);
