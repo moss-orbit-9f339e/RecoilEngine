@@ -4311,7 +4311,8 @@ void CLuaHandle::CollectGarbage(bool forced)
 
 	if (allocedBytes >= gcCtrl.allocedBytesAtLastGC) {
 		const float gcWorkMult = gcCtrl.baseWorkMult * (1.0f + gcCtrl.baseMemLoadMult * gcMemLoad);
-		gcCtrl.stepDebtKB += int64_t(((allocedBytes - gcCtrl.allocedBytesAtLastGC) >> 10) * gcWorkMult);
+		// Keep fractions between calls, even when a state grows by less than 1 KB per frame.
+		gcCtrl.stepDebtKB += (allocedBytes - gcCtrl.allocedBytesAtLastGC) * (gcWorkMult / 1024.0);
 	} else {
 		// memory was released outside of here (collectgarbage("collect") from Lua), start over
 		gcCtrl.stepDebtKB = 0;
@@ -4349,10 +4350,10 @@ void CLuaHandle::CollectGarbage(bool forced)
 	const spring_time   endTime = startTime + spring_msecs(gcLoopRunTime);
 
 	// perform GC steps until the debt is paid, time runs out or the iteration-limit is reached
-	while (forced || (gcItersInBatch < gcCtrl.itersPerBatch && gcCtrl.stepDebtKB > 0 && spring_gettime() < endTime)) {
+	while (forced || (gcItersInBatch < gcCtrl.itersPerBatch && gcCtrl.stepDebtKB >= 1 && spring_gettime() < endTime)) {
 		gcItersInBatch++;
 
-		const int gcSteps = forced ? gcStepsPerIter : int(std::min<int64_t>(gcCtrl.stepDebtKB, gcStepsPerIter));
+		const int gcSteps = forced ? gcStepsPerIter : int(std::min<double>(gcCtrl.stepDebtKB, gcStepsPerIter));
 		gcCtrl.stepDebtKB -= gcSteps;
 		gcStepsDone += gcSteps;
 

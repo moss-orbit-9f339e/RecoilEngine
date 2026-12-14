@@ -30,7 +30,7 @@ struct SLuaGarbageCollectCtrl {
 	// state footprint at the end of the previous CollectGarbage call
 	uint64_t allocedBytesAtLastGC = 0;
 	// stepping (in KB) owed to the collector but not yet performed
-	int64_t stepDebtKB = 0;
+	double stepDebtKB = 0;
 };
 
 #endif
