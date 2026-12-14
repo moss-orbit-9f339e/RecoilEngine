@@ -25,7 +25,7 @@ CR_REG_METADATA(CFeatureHandler, (
 	CR_MEMBER(activeFeatureIDs),
 	CR_MEMBER(features),
 	CR_MEMBER(updateFeatures),
-	CR_MEMBER(stalePrevTransformFeatures)
+	CR_IGNORED(prevFrameUpdateFeatures)
 ))
 
 /******************************************************************************/
@@ -59,7 +59,7 @@ void CFeatureHandler::Kill() {
 	deletedFeatureIDs.clear();
 	features.clear();
 	updateFeatures.clear();
-	stalePrevTransformFeatures.clear();
+	prevFrameUpdateFeatures.clear();
 }
 
 
@@ -173,9 +173,6 @@ CFeature* CFeatureHandler::CreateWreckage(const FeatureLoadParams& cparams)
 	if (!eventHandler.AllowFeatureCreation(fd, cparams.teamID, cparams.pos))
 		return nullptr;
 
-	if (fd->modelName.empty())
-		return nullptr;
-
 	FeatureLoadParams params = cparams;
 
 	params.parentObj = cparams.parentObj;
@@ -192,13 +189,23 @@ void CFeatureHandler::UpdatePreFrame()
 {
 	SCOPED_TIMER("Sim::Features::UpdatePreFrame");
 
-	// most features never move, so only visit those whose transform changed since the last save
-	for (CFeature* feature : stalePrevTransformFeatures) {
+	// a feature that has not moved since its last update already holds
+	// the right previous-frame transform, and most features never move
+	for (CFeature* feature : prevFrameUpdateFeatures) {
 		feature->UpdatePrevFrameTransform();
-		feature->prevTransformStale = false;
+		feature->inPrevFrameQue = false;
 	}
 
-	stalePrevTransformFeatures.clear();
+	prevFrameUpdateFeatures.clear();
+}
+
+void CFeatureHandler::QueuePrevFrameTransformUpdate(CFeature* feature)
+{
+	if (feature->inPrevFrameQue)
+		return;
+
+	feature->inPrevFrameQue = true;
+	prevFrameUpdateFeatures.push_back(feature);
 }
 
 void CFeatureHandler::Update()
@@ -253,8 +260,8 @@ bool CFeatureHandler::UpdateFeature(CFeature* feature)
 
 		features[feature->id] = nullptr;
 
-		if (feature->prevTransformStale)
-			spring::VectorErase(stalePrevTransformFeatures, feature);
+		if (feature->inPrevFrameQue)
+			spring::VectorErase(prevFrameUpdateFeatures, feature);
 
 		// ID must match parameter for object commands, just use this
 		CSolidObject::SetDeletingRefID(feature->GetBlockingMapID());
@@ -284,16 +291,6 @@ void CFeatureHandler::SetFeatureUpdateable(CFeature* feature)
 
 	// always true
 	feature->inUpdateQue = spring::VectorInsertUnique(updateFeatures, feature);
-}
-
-
-void CFeatureHandler::SetFeaturePrevTransformStale(CFeature* feature)
-{
-	if (feature->prevTransformStale)
-		return;
-
-	feature->prevTransformStale = true;
-	stalePrevTransformFeatures.push_back(feature);
 }
 
 

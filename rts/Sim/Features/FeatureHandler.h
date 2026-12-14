@@ -64,7 +64,7 @@ public:
 	void LoadFeaturesFromMap();
 
 	void SetFeatureUpdateable(CFeature* feature);
-	void SetFeaturePrevTransformStale(CFeature* feature);
+	void QueuePrevFrameTransformUpdate(CFeature* feature);
 	void TerrainChanged(int x1, int y1, int x2, int y2);
 
 	const spring::unordered_set<int>& GetActiveFeatureIDs() const { return activeFeatureIDs; }
@@ -73,7 +73,7 @@ private:
 	bool CanAddFeature(int id) const {
 		// do we want to be assigned a random ID and are any left in pool?
 		if (id < 0)
-			return true;
+			return !idPool.IsEmpty();
 		// is this ID not already in use *and* has it been recycled by pool?
 		if (id < features.size())
 			return (features[id] == nullptr && idPool.HasID(id));
@@ -90,7 +90,8 @@ private:
 	std::vector<int> deletedFeatureIDs;
 	std::vector<CFeature*> features;
 	std::vector<CFeature*> updateFeatures;
-	std::vector<CFeature*> stalePrevTransformFeatures;
+	/// features whose synced transform changed since the last UpdatePreFrame
+	std::vector<CFeature*> prevFrameUpdateFeatures;
 };
 
 extern CFeatureHandler featureHandler;

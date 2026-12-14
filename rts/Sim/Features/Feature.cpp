@@ -38,7 +38,7 @@ CR_BIND_DERIVED_POOL(CFeature, CSolidObject, , featureMemPool.allocMem, featureM
 CR_REG_METADATA(CFeature, (
 	CR_MEMBER(isRepairingBeforeResurrect),
 	CR_MEMBER(inUpdateQue),
-	CR_MEMBER(prevTransformStale),
+	CR_IGNORED(inPrevFrameQue),
 	CR_MEMBER(deleteMe),
 	CR_MEMBER(alphaFade),
 
@@ -107,12 +107,17 @@ void CFeature::PostLoad()
 	RECOIL_DETAILED_TRACY_ZONE;
 	eventHandler.RenderFeaturePreCreated(this);
 	eventHandler.RenderFeatureCreated(this);
+
+	// the queue is not saved, so refresh every loaded feature once
+	featureHandler.QueuePrevFrameTransformUpdate(this);
 }
 
 
 void CFeature::ChangeTeam(int newTeam)
 {
 	RECOIL_DETAILED_TRACY_ZONE;
+	const int oldTeam = team;
+
 	if (newTeam < 0) {
 		// remap all negative teams to Gaia
 		// if the Gaia team is not enabled, these would become
@@ -123,6 +128,9 @@ void CFeature::ChangeTeam(int newTeam)
 		team = newTeam;
 		allyteam = teamHandler.AllyTeam(newTeam);
 	}
+
+	if (paletteIndex == static_cast<uint16_t>(oldTeam))
+		paletteIndex = static_cast<uint16_t>(team);
 }
 
 
@@ -518,15 +526,22 @@ void CFeature::ForcedSpin(const float3& newFrontDir, const float3& newRightDir)
 	UpdateTransform(pos, true);
 }
 
+void CFeature::SetTransform(const CMatrix44f& m, bool synced)
+{
+	transMatrix[synced] = m;
+
+	if (synced)
+		featureHandler.QueuePrevFrameTransformUpdate(this);
+}
+
 void CFeature::UpdateTransform(const float3& p, bool synced)
 {
 	transMatrix[synced] = std::move(ComposeMatrix(p));
 
-	if (!synced)
-		return;
-
-	CondUpdatePrevTransform();
-	featureHandler.SetFeaturePrevTransformStale(this);
+	if (synced) {
+		CondUpdatePrevTransform();
+		featureHandler.QueuePrevFrameTransformUpdate(this);
+	}
 }
 
 void CFeature::UpdateTransformAndPhysState()
