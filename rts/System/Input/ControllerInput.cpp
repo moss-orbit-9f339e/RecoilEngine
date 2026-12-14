@@ -68,16 +68,22 @@ bool ControllerInput::HandleSDLControllerEvent(const SDL_Event& event)
 	switch (event.type) {
 		case SDL_EVENT_GAMEPAD_AXIS_MOTION:
 		{
+			if (GetConnectedController(event.gaxis.which) == nullptr)
+				return false;
 			LOG_L(L_DEBUG, "[SpringApp::%s] Controller %d -> AXISMOTION: %s | %d", __func__, event.gaxis.which, SDL_GetGamepadStringForAxis((SDL_GamepadAxis)event.gaxis.axis), event.gaxis.value);
 			return eventHandler.ControllerState("AxisMotion", event.gaxis.which, event.gaxis.axis, event.gaxis.value);
 		}
 		case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
 		{
+			if (GetConnectedController(event.gbutton.which) == nullptr)
+				return false;
 			LOG_L(L_DEBUG, "[SpringApp::%s] Controller %d -> BUTTONDOWN: %s", __func__, event.gbutton.which, SDL_GetGamepadStringForButton((SDL_GamepadButton)event.gbutton.button));
 			return eventHandler.ControllerState("ButtonDown", event.gbutton.which, event.gbutton.button, 1);
 		}
 		case SDL_EVENT_GAMEPAD_BUTTON_UP:
 		{
+			if (GetConnectedController(event.gbutton.which) == nullptr)
+				return false;
 			LOG_L(L_DEBUG, "[SpringApp::%s] Controller %d -> BUTTONUP: %s", __func__, event.gbutton.which, SDL_GetGamepadStringForButton((SDL_GamepadButton)event.gbutton.button));
 			return eventHandler.ControllerState("ButtonUp", event.gbutton.which, event.gbutton.button, 0);
 		}
@@ -85,21 +91,24 @@ bool ControllerInput::HandleSDLControllerEvent(const SDL_Event& event)
 		{
 			LOG_L(L_INFO, "[SpringApp::%s] Controller %d -> ADDED", __func__, event.gdevice.which);
 			int instanceId = 0;
-			ConnectController(event.gdevice.which, instanceId);
-			eventHandler.ControllerDevice("Added", event.gdevice.which);
+			if (ConnectController(event.gdevice.which, instanceId) != nullptr)
+				eventHandler.ControllerDevice("Added", instanceId);
 			break;
 		}
 		case SDL_EVENT_GAMEPAD_REMOVED:
 		{
 			LOG_L(L_INFO, "[SpringApp::%s] Controller %d -> REMOVED", __func__, event.gdevice.which);
-			eventHandler.ControllerDevice("Removed", event.gdevice.which);
-			DisconnectController(event.gdevice.which);
+			if (GetConnectedController(event.gdevice.which) != nullptr) {
+				eventHandler.ControllerDevice("Removed", event.gdevice.which);
+				DisconnectController(event.gdevice.which);
+			}
 			break;
 		}
 		case SDL_EVENT_GAMEPAD_REMAPPED:
 		{
 			LOG_L(L_INFO, "[SpringApp::%s] Controller %d -> REMAPPED", __func__, event.gdevice.which);
-			eventHandler.ControllerDevice("Remapped", event.gdevice.which);
+			if (GetConnectedController(event.gdevice.which) != nullptr)
+				eventHandler.ControllerDevice("Remapped", event.gdevice.which);
 			break;
 		}
 		case SDL_EVENT_GAMEPAD_TOUCHPAD_DOWN:

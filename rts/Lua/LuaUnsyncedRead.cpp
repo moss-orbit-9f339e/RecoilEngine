@@ -4221,6 +4221,11 @@ int LuaUnsyncedRead::GetControllerState(lua_State* L)
  */
 int LuaUnsyncedRead::GetAvailableControllers(lua_State* L)
 {
+	if (controllerInput == nullptr) {
+		lua_newtable(L);
+		return 1;
+	}
+
 	int joystickCount = 0;
 	SDL_JoystickID* joysticks = SDL_GetGamepads(&joystickCount);
 
@@ -4229,6 +4234,8 @@ int LuaUnsyncedRead::GetAvailableControllers(lua_State* L)
 		int idx = 1;
 		for (int j = 0; j < joystickCount; ++j) {
 			SDL_JoystickID joystickId = joysticks[j];
+			if (controllerInput->GetConnectedController(joystickId) == nullptr)
+				continue;
 
 			lua_pushnumber(L, idx++);
 			lua_newtable(L);
