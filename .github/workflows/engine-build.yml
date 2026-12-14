@@ -121,8 +121,8 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: bazel-remote-data-overlay.tar
-          key: pr-bazel-remote-data-${{ matrix.system.target }}${{ matrix.system.variant }}-${{ github.run_id }}
-          restore-keys: pr-bazel-remote-data-${{ matrix.system.target }}${{ matrix.system.variant }}-
+          key: pr-bazel-remote-data${{ matrix.system.variant }}-${{ matrix.system.target }}-${{ github.run_id }}
+          restore-keys: pr-bazel-remote-data${{ matrix.system.variant }}-${{ matrix.system.target }}-
       - name: Mount bazel remote overlay
         id: mount-overlay
         if: github.event_name == 'pull_request'
