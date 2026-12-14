@@ -22,11 +22,11 @@ function widget:Initialize()
 	if controllers and next(controllers) then
 		for i, info in ipairs(controllers) do
 			Spring.Echo(string.format("  [%d] joystickId=%d  name=%s",
-				i, info.instanceId, info.name or "unknown"))
+				i, info.instanceID, info.name or "unknown"))
 		end
 
 		for i, info in ipairs(controllers) do
-			connectedControllers[info.instanceId] = true
+			connectedControllers[info.instanceID] = true
 		end
 	else
 		Spring.Echo("  None found")
@@ -48,7 +48,7 @@ function widget:ControllerDevice(eventName, instanceId)
 	elseif eventName == "Added" then
 		Spring.Echo(string.format("[ControllerTest]   -> Device added (instanceId=%d)", instanceId))
 	elseif eventName == "Removed" then
-		Spring.Echo(string.format("[ControllerTest]   -> Device removed (SDL joystick index=%d)", instanceId))
+		Spring.Echo(string.format("[ControllerTest]   -> Device removed (SDL instance ID=%d)", instanceId))
 	end
 
 end
@@ -79,9 +79,9 @@ function widget:Update()
 				local axisStr  = ""
 				local btnStr   = ""
 
-				if state.axis then
+				if state.axes then
 					local parts = {}
-					for name, val in pairs(state.axis) do
+					for name, val in ipairs(state.axes) do
 						table.insert(parts, string.format("%s=%d", name, val))
 					end
 					axisStr = table.concat(parts, ", ")
@@ -89,7 +89,7 @@ function widget:Update()
 
 				if state.buttons then
 					local parts = {}
-					for name, val in pairs(state.buttons) do
+					for name, val in ipairs(state.buttons) do
 						if val == 1 then
 							table.insert(parts, name)
 						end

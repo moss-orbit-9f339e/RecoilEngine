@@ -4165,51 +4165,36 @@ int LuaUnsyncedRead::GetMouseStartPosition(lua_State* L)
 /*** Get the current state of a game controller
  *
  * @function Spring.GetControllerState
- * @param instanceId number
- * @return table? {axis={...}, buttons={...}}
+ * @param instanceID integer
+ * @return table? state The instanceID, name, buttons and axes. Both arrays use SDL enum order starting at 1. Unsupported controls read as zero.
  */
 int LuaUnsyncedRead::GetControllerState(lua_State* L)
 {
-	const int instanceId = luaL_checkint(L, 1);
-
-	if (controllerInput == nullptr || instanceId < 0) {
-		lua_pushnil(L);
-		return 1;
-	}
-
-	SDL_Gamepad* gamepad = controllerInput->GetConnectedController(instanceId);
-
+	const int instanceID = luaL_checkint(L, 1);
+	SDL_Gamepad* gamepad = (controllerInput != nullptr) ? controllerInput->GetConnectedController(instanceID) : nullptr;
 	if (gamepad == nullptr) {
 		lua_pushnil(L);
 		return 1;
 	}
 
-	lua_newtable(L);
-		// axis
-		lua_pushliteral(L, "axis");
-		lua_newtable(L);
-			for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i) {
-				SDL_GamepadAxis axis = (SDL_GamepadAxis)i;
+	lua_createtable(L, 0, 4);
+	const char* name = SDL_GetGamepadName(gamepad);
+	LuaPushNamedNumber(L, "instanceID", instanceID);
+	LuaPushNamedString(L, "name", (name != nullptr) ? std::string(name) : std::string());
 
-				if (!SDL_GamepadHasAxis(gamepad, axis))
-					continue;
+	lua_createtable(L, SDL_GAMEPAD_AXIS_COUNT, 0);
+	for (int i = 0; i < SDL_GAMEPAD_AXIS_COUNT; ++i) {
+		lua_pushnumber(L, SDL_GetGamepadAxis(gamepad, static_cast<SDL_GamepadAxis>(i)));
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "axes");
 
-				LuaPushNamedNumber(L, std::string(SDL_GetGamepadStringForAxis(axis)), SDL_GetGamepadAxis(gamepad, axis));
-			}
-		lua_rawset(L, -3);
-
-		// buttons
-		lua_pushliteral(L, "buttons");
-		lua_newtable(L);
-			for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) {
-				SDL_GamepadButton button = (SDL_GamepadButton)i;
-
-				if (!SDL_GamepadHasButton(gamepad, button))
-					continue;
-
-				LuaPushNamedNumber(L, std::string(SDL_GetGamepadStringForButton(button)), SDL_GetGamepadButton(gamepad, button));
-			}
-		lua_rawset(L, -3);
+	lua_createtable(L, SDL_GAMEPAD_BUTTON_COUNT, 0);
+	for (int i = 0; i < SDL_GAMEPAD_BUTTON_COUNT; ++i) {
+		lua_pushnumber(L, SDL_GetGamepadButton(gamepad, static_cast<SDL_GamepadButton>(i)));
+		lua_rawseti(L, -2, i + 1);
+	}
+	lua_setfield(L, -2, "buttons");
 
 	return 1;
 }
@@ -4217,7 +4202,7 @@ int LuaUnsyncedRead::GetControllerState(lua_State* L)
 /*** Get the list of available game controllers
  *
  * @function Spring.GetAvailableControllers
- * @return table[] controllers Array of tables with `name` and `instanceId` fields.
+ * @return table[] controllers Array of tables with `name`, `instanceID` and `deviceID`. SDL3 uses the instance ID for both.
  */
 int LuaUnsyncedRead::GetAvailableControllers(lua_State* L)
 {
@@ -4242,7 +4227,8 @@ int LuaUnsyncedRead::GetAvailableControllers(lua_State* L)
 			{
 				const char* name = SDL_GetGamepadNameForID(joystickId);
 				LuaPushNamedString(L, "name", (name != nullptr) ? std::string(name) : std::string());
-				LuaPushNamedNumber(L, "instanceId", joystickId);
+				LuaPushNamedNumber(L, "instanceID", joystickId);
+				LuaPushNamedNumber(L, "deviceID", joystickId);
 			}
 			lua_rawset(L, -3);
 		}
