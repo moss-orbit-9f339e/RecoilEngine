@@ -3,6 +3,7 @@
 #ifndef UNIT_H
 #define UNIT_H
 
+#include <optional>
 #include <vector>
 
 #include "Sim/Objects/SolidObject.h"
@@ -64,7 +65,7 @@ static constexpr uint8_t LOS_ALL_MASK_BITS = \
 class CUnit : public CSolidObject
 {
 public:
-	CR_DECLARE(CUnit)
+	CR_DECLARE_DERIVED(CUnit)
 
 	CUnit();
 	virtual ~CUnit();
@@ -78,28 +79,32 @@ public:
 
 	virtual void Update();
 	virtual void SlowUpdate();
+	// per-frame state that only depends on the unit itself, safe to run in parallel;
+	// returns the physical state bits whose events still have to be sent
+	unsigned int UpdateState();
 
-	const SolidObjectDef* GetDef() const { return ((const SolidObjectDef*) unitDef); }
+	const SolidObjectDef* GetDef() const override { return ((const SolidObjectDef*) unitDef); }
 
-	virtual void DoDamage(const DamageArray& damages, const float3& impulse, CUnit* attacker, int weaponDefID, int projectileID);
+	void DoDamage(const DamageArray& damages, const float3& impulse, CUnit* attacker, int weaponDefID, int projectileID) override;
 	virtual void DoWaterDamage();
 	virtual void FinishedBuilding(bool postInit);
 
 	void ApplyDamage(CUnit* attacker, const DamageArray& damages, float& baseDamage, float& experienceMod);
-	void ApplyImpulse(const float3& impulse);
+	void ApplyImpulse(const float3& impulse) override;
 
 	bool AttackUnit(CUnit* unit, bool isUserTarget, bool wantManualFire, bool fpsMode = false);
 	bool AttackGround(const float3& pos, bool isUserTarget, bool wantManualFire, bool fpsMode = false);
 	void DropCurrentAttackTarget();
 
-	int GetBlockingMapID() const { return id; }
+	int GetBlockingMapID() const override { return id; }
+	const YardMapStatus* GetBlockMap() const override;
 
 	void ChangeLos(int losRad, int airRad);
 
 	void TurnIntoNanoframe();
 
 	// negative amount=reclaim, return= true -> build power was successfully applied
-	bool AddBuildPower(CUnit* builder, float amount);
+	bool AddBuildPower(CUnit* builder, float amount) override;
 
 	virtual void Activate();
 	virtual void Deactivate();
@@ -112,15 +117,9 @@ public:
 
 	CMatrix44f GetTransformMatrix(bool synced = false, bool fullread = false) const override final;
 
-	void DependentDied(CObject* o);
+	void DependentDied(CObject* o) override;
 
 	bool AllowedReclaim(CUnit* builder) const;
-
-	bool UseMetal(float metal);
-	void AddMetal(float metal, bool useIncomeMultiplier = true);
-	bool UseEnergy(float energy);
-	void AddEnergy(float energy, bool useIncomeMultiplier = true);
-	bool AddHarvestedMetal(float metal);
 
 	void SetStorage(const SResourcePack& newstorage);
 	bool HaveResources(const SResourcePack& res) const;
@@ -137,13 +136,14 @@ public:
 
 	void AddExperience(float exp);
 
-	void SetMass(float newMass);
+	void SetMass(float newMass) override;
 
 	void DoSeismicPing(float pingSize);
 
 	void CalculateTerrainType();
 	void UpdateTerrainType();
-	void UpdatePhysicalState(float eps);
+	void UpdatePhysicalState(float eps) override;
+	void SendPhysicalStateEvents(unsigned int prevState);
 
 	float3 GetErrorVector(int allyteam) const;
 	float3 GetErrorPos(int allyteam, bool aiming = false) const { return (aiming? aimPos: midPos) + GetErrorVector(allyteam); }
@@ -236,6 +236,11 @@ public:
 	void KilledScriptFinished(int wreckLevel) { deathScriptFinished = true; delayedWreckLevel = wreckLevel; }
 	void ForcedKillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, int weaponDefID = 0);
 	virtual void KillUnit(CUnit* attacker, bool selfDestruct, bool reclaimed, int weaponDefID = 0);
+
+	void StartSelfD(float seconds);
+	void CancelSelfD();
+	void FinishSelfD();
+	std::optional<float> GetSelfDSecondsLeft() const;
 	virtual void IncomingMissile(CMissileProjectile* missile);
 	CFeature* CreateWreck(int wreckLevel, int smokeTime);
 
@@ -251,7 +256,7 @@ protected:
 	float GetFlankingDamageBonus(const float3& attackDir);
 
 public: // unsynced methods
-	bool SetGroup(CGroup* newGroup, bool fromFactory = false, bool autoSelect = true);
+	bool SetGroup(CGroup* newGroup, bool autoSelect = true);
 
 	const CGroup* GetGroup() const;
 	      CGroup* GetGroup();
@@ -482,7 +487,8 @@ public:
 	// Used for calling setSFXoccupy which TA scripts want
 	int curTerrainType = 0;
 
-	int selfDCountdown = 0;
+	// Frame number when self-destruct occurs, 0 means inactive
+	int selfDTargetFrame = 0;
 
 	// the damage value passed to CEGs spawned by this unit's script
 	int cegDamage = 0;

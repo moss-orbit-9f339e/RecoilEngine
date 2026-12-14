@@ -114,8 +114,7 @@ void CSMFGroundTextures::LoadTiles(CSMFMapFile& file)
 
 	tileMap.clear();
 	tileMap.resize(smfMap->tileCount);
-	tiles.clear();
-	tiles.resize(tileHeader.numTiles * SMALL_TILE_SIZE);
+	tiles.assign(static_cast<size_t>(tileHeader.numTiles) * SMALL_TILE_SIZE, 0);
 	squares.clear();
 	squares.resize(smfMap->numBigTexX * smfMap->numBigTexY);
 
@@ -468,7 +467,7 @@ bool CSMFGroundTextures::GetSquareLuaTexture(int texSquareX, int texSquareY, int
 	if (lodMax < 0 || lodMax > 3)
 		return false;
 
-	if (lodMax > lodMin)
+	if (lodMax < lodMin)
 		std::swap(lodMin, lodMax);
 
 	static constexpr GLenum ttarget = GL_TEXTURE_2D;
@@ -491,7 +490,7 @@ bool CSMFGroundTextures::GetSquareLuaTexture(int texSquareX, int texSquareY, int
 		ExtractSquareTiles(texSquareX, texSquareY, lod, reinterpret_cast<GLint*>(pbo.MapBuffer(0, pbo.GetSize(), access | pbo.mapUnsyncedBit)));
 		pbo.UnmapBuffer();
 
-		glCompressedTexImage2D(ttarget, 0, tileTexFormat, texSizeX, texSizeY, 0, numSqBytes, pbo.GetPtr());
+		glCompressedTexImage2D(ttarget, lod - lodMin, tileTexFormat, mipSqSize, mipSqSize, 0, numSqBytes, pbo.GetPtr());
 
 		pbo.Invalidate();
 		pbo.Unbind();
