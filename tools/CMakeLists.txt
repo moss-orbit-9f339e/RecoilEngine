@@ -31,6 +31,13 @@ if(PREFER_STATIC_LIBS OR MINGW)
 endif()
 add_subdirectory(pr-downloader)
 
+# Match the engine's MinGW runtime linkage. The dependency pack no longer
+# supplies libwinpthread-1.dll for the POSIX thread model.
+if(MINGW)
+    target_link_options(unitsync PRIVATE -static)
+    target_link_options(pr-downloader_cli PRIVATE -static)
+endif()
+
 # add install-pr-downloader target
 set(myInstallDeps pr-downloader)
 set(myInstallDirs "tools/pr-downloader")
