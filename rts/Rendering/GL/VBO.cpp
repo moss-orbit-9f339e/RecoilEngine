@@ -385,17 +385,33 @@ bool VBO::ReallocToFit(GLsizeiptr newSize, uint32_t sizeUpMult, uint32_t sizeDow
 {
 	assert(bound);
 
-	if (newSize > GetSize()) // increase buffer size
-		New(newSize * sizeUpMult, usage, nullptr);
-	else if (GetSize() >= newSize * sizeDownMult) // decrease buffer size
-		New(newSize             , usage, nullptr);
-	else
+	assert(!mapped);
+
+	if (newSize <= 0)
 		return false;
 
-	if (newData)
-		SetBufferSubData(0, newSize, newData);
+	const size_t oldSize = GetSize();
+	const size_t required = newSize;
 
-	return true;
+	if (required > oldSize) {
+		if (immutableStorage && oldSize != 0)
+			return false;
+		if (sizeUpMult == 0 || newSize > std::numeric_limits<GLsizeiptr>::max() / sizeUpMult)
+			return false;
+		New(newSize * sizeUpMult, usage, nullptr);
+	} else if (!immutableStorage && sizeDownMult != 0 && oldSize / sizeDownMult >= required) {
+		New(newSize, usage, nullptr);
+	}
+
+	// Reusing the allocation still requires uploading the caller's new contents.
+	if (newData != nullptr) {
+		if (isSupported)
+			SetBufferSubData(0, newSize, newData);
+		else
+			memcpy(data, newData, required);
+	}
+
+	return GetSize() != oldSize;
 }
 
 
