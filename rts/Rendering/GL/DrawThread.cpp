@@ -94,6 +94,7 @@ struct Pipeline {
 	Stats stats;
 	bool accelerated = false;
 	unsigned cooldown = 0;
+	unsigned lateStarts = 0;
 	Stamp published, simBegin;
 	Result result;
 	spring::FrameSnapshot<Picture> worker{[this](const Picture& picture) {
@@ -283,9 +284,11 @@ void Begin(bool accelerated)
 
 	auto& p = *pipeline;
 	assert(p.phase == Phase::Direct);
-	p.accelerated = accelerated;
-	if (!accelerated)
+	if (p.accelerated != accelerated) {
+		p.accelerated = accelerated;
 		p.cooldown = 0;
+		p.lateStarts = 0;
+	}
 	if (p.cooldown > 0) {
 		--p.cooldown;
 		++p.stats.skipped;
@@ -405,10 +408,19 @@ void Finish()
 	p.stats.swapOverlap += overlap(r.drawn, r.end);
 	const double wait = Micros(simEnd, Clock::now());
 	p.stats.wait += wait;
-	// During fast forward even a short stall may cost several ticks.
-	// Retry periodically and always resume immediately at normal speed.
-	if (p.accelerated && wait > 1000)
-		p.cooldown = 30;
+	if (p.accelerated) {
+		// During fast forward even a short stall may cost several ticks.
+		if (wait > 1000)
+			p.cooldown = 30;
+	} else if (r.begin >= simEnd && wait > 4000) {
+		// With a light simulation, taking the context can take longer than
+		// the whole tick. After three costly misses draw locally, probing
+		// every 120 draws until the worker starts in time again.
+		if (++p.lateStarts >= 3)
+			p.cooldown = 120;
+	} else {
+		p.lateStarts = 0;
+	}
 }
 
 void Shutdown()
