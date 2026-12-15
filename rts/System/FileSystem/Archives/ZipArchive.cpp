@@ -79,8 +79,9 @@ CZipArchive::CZipArchive(const std::string& archiveName)
 		if ((fName[fNameLen - 1] == '/') || (fName[fNameLen - 1] == '\\'))
 			continue;
 
-		unz_file_pos fp{};
-		unzGetFilePos(zip, &fp);
+		unz64_file_pos fp{};
+		if (unzGetFilePos64(zip, &fp) != UNZ_OK)
+			continue;
 
 		const auto& fd = fileEntries.emplace_back(
 			std::move(fp), //fp
@@ -141,7 +142,7 @@ IArchive::SFileInfo CZipArchive::FileInfo(uint32_t fid) const
 // Reads a zstd-compressed (method 93) entry. minizip cannot decode these and
 // rejects them in its open path, so we locate the raw frame directly from the
 // zip headers and decompress it with libzstd. The entry's central-directory
-// position is the unz_file_pos minizip already gave us when scanning.
+// position is the unz64_file_pos minizip already gave us when scanning.
 int CZipArchive::GetFileZstd(uint32_t fid, uint64_t compressedSize, uint64_t uncompressedSize, std::vector<std::uint8_t>& buffer)
 {
 	std::ifstream f(GetArchiveFile(), std::ios::binary);
@@ -250,10 +251,12 @@ int CZipArchive::GetFileImpl(uint32_t fid, std::vector<std::uint8_t>& buffer)
 
 	assert(IsFileId(fid));
 
-	unzGoToFilePos(thisThreadZip, &fileEntries[fid].fp);
+	if (unzGoToFilePos64(thisThreadZip, &fileEntries[fid].fp) != UNZ_OK)
+		return -3;
 
 	unz_file_info fi;
-	unzGetCurrentFileInfo(thisThreadZip, &fi, nullptr, 0, nullptr, 0, nullptr, 0);
+	if (unzGetCurrentFileInfo(thisThreadZip, &fi, nullptr, 0, nullptr, 0, nullptr, 0) != UNZ_OK)
+		return -3;
 
 	// minizip can enumerate but not decode zstd entries (method 93). It also
 	// rejects method 93 in its open path, and the engine may link a prebuilt

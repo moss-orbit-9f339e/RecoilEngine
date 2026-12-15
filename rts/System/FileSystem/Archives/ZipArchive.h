@@ -73,7 +73,7 @@ private:
 
 	// actual data is in BufferedArchive
 	struct FileEntry {
-		unz_file_pos fp;
+		unz64_file_pos fp;
 		int size;
 		std::string origName;
 		uint32_t crc;
