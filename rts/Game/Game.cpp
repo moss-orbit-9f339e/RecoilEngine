@@ -1632,7 +1632,7 @@ void CGame::DrawInputReceivers()
 			SCOPED_TIMER("Draw::Screen::DrawScreen");
 			SCOPED_GL_DEBUGGROUP("Draw::Screen::DrawScreen");
 			if (playing && !gameOver && !videoCapturing->AllowRecord())
-				GL::DrawThread::Begin(gs->wantedSpeedFactor > 1.0f);
+				GL::DrawThread::Begin(gs->wantedSpeedFactor > 1.0f, gu->avgSimFrameTime);
 			luaInputReceiver->Draw();
 		}
 	} else {

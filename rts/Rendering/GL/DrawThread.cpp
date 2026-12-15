@@ -269,7 +269,7 @@ void SerialSwap()
 
 } // namespace
 
-void Begin(bool accelerated)
+void Begin(bool accelerated, float avgSimMs)
 {
 	auto& gr = *globalRendering;
 	if (failed || gr.glDebug || gr.glDebugErrors || gr.forceDWMFlush != 0 ||
@@ -289,8 +289,11 @@ void Begin(bool accelerated)
 		p.cooldown = 0;
 		p.lateStarts = 0;
 	}
-	if (p.cooldown > 0) {
-		--p.cooldown;
+	// Even a single probe can stall a light scene. After repeated late
+	// starts, wait for at least 2 ms of sim work to hide context acquisition.
+	if (p.cooldown > 0 || (p.lateStarts >= 3 && avgSimMs < 2.0f)) {
+		if (p.cooldown > 0)
+			--p.cooldown;
 		++p.stats.skipped;
 		return;
 	}
@@ -414,8 +417,7 @@ void Finish()
 			p.cooldown = 30;
 	} else if (r.begin >= simEnd && wait > 4000) {
 		// With a light simulation, taking the context can take longer than
-		// the whole tick. After three costly misses draw locally, probing
-		// every 120 draws until the worker starts in time again.
+		// the whole tick. Leave at least 120 draws between retries.
 		if (++p.lateStarts >= 3)
 			p.cooldown = 120;
 	} else {
@@ -434,7 +436,7 @@ void Shutdown()
 #else
 
 namespace GL::DrawThread {
-	void Begin(bool) {}
+	void Begin(bool, float) {}
 	bool DeferSwap(bool) { return false; }
 	void Start(int) {}
 	void Finish() {}
