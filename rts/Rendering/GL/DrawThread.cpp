@@ -64,6 +64,7 @@ struct Result {
 
 struct Stats {
 	unsigned recorded = 0;
+	unsigned skipped = 0;
 	unsigned submitted = 0;
 	unsigned lists = 0;
 	unsigned calls = 0;
@@ -71,6 +72,7 @@ struct Stats {
 	unsigned early = 0;
 	unsigned drainedLists = 0;
 	const char* lastBarrier = "-";
+	double startup = 0;
 	double draw = 0;
 	double swap = 0;
 	double overlap = 0;
@@ -79,8 +81,8 @@ struct Stats {
 
 	void Report(int frame)
 	{
-		LOG("[SimDraw] frame=%d recorded=%u submitted=%u calls=%u lists=%u barriers=%u early=%u drained=%u last=%s draw_us=%.0f swap_us=%.0f draw_overlap_us=%.0f swap_overlap_us=%.0f wait_us=%.0f",
-			frame, recorded, submitted, calls, lists, barriers, early, drainedLists, lastBarrier, draw, swap, overlap, swapOverlap, wait);
+		LOG("[SimDraw] frame=%d recorded=%u submitted=%u calls=%u lists=%u barriers=%u early=%u drained=%u last=%s draw_us=%.0f swap_us=%.0f draw_overlap_us=%.0f swap_overlap_us=%.0f wait_us=%.0f startup_us=%.0f skipped=%u",
+			frame, recorded, submitted, calls, lists, barriers, early, drainedLists, lastBarrier, draw, swap, overlap, swapOverlap, wait, startup, skipped);
 		*this = {};
 	}
 };
@@ -90,7 +92,9 @@ enum class Phase { Direct, Recording, Pending, Drawing };
 struct Pipeline {
 	Phase phase = Phase::Direct;
 	Stats stats;
-	Stamp simBegin;
+	bool accelerated = false;
+	unsigned cooldown = 0;
+	Stamp published, simBegin;
 	Result result;
 	spring::FrameSnapshot<Picture> worker{[this](const Picture& picture) {
 		// No callbacks into the engine. All commands contain only values.
@@ -176,9 +180,12 @@ void Drain()
 	picture.lists = 0;
 }
 
-void Barrier(const char* name)
+void Barrier(const char* name, unsigned key)
 {
 	if (pipeline->phase == Phase::Recording) {
+		if (pipeline->stats.recorded == 1 && pipeline->stats.barriers < 16)
+			LOG("[SimDraw] barrier=%s key=%u queued=%u lists=%u", name, key,
+				unsigned(pipeline->current->calls.size()), pipeline->current->lists);
 		if (pipeline->current->lists != 0) {
 			pipeline->stats.drainedLists += pipeline->current->lists;
 			pipeline->stats.lastBarrier = name;
@@ -221,7 +228,12 @@ struct Hook<Slot, record, R (APIENTRY *)(Args...)> {
 			if (pipeline->phase == Phase::Recording && CopyInputs<Slot>(*pipeline->current, driver, args...))
 				return;
 		}
-		Barrier(name);
+		unsigned key = 0;
+		if constexpr (std::is_same_v<Func, PFNGLGETINTEGERVPROC>) {
+			if (&Slot == &glad_glGetIntegerv)
+				key = std::get<0>(std::tuple(args...));
+		}
+		Barrier(name, key);
 		return driver(args...);
 	}
 
@@ -256,7 +268,7 @@ void SerialSwap()
 
 } // namespace
 
-void Begin()
+void Begin(bool accelerated)
 {
 	auto& gr = *globalRendering;
 	if (failed || gr.glDebug || gr.glDebugErrors || gr.forceDWMFlush != 0 ||
@@ -271,6 +283,14 @@ void Begin()
 
 	auto& p = *pipeline;
 	assert(p.phase == Phase::Direct);
+	p.accelerated = accelerated;
+	if (!accelerated)
+		p.cooldown = 0;
+	if (p.cooldown > 0) {
+		--p.cooldown;
+		++p.stats.skipped;
+		return;
+	}
 	auto& picture = p.worker.Write();
 	picture.window = gr.GetWindow();
 	picture.context = gr.GetContext();
@@ -320,6 +340,7 @@ void Start(int frame)
 	++p.stats.submitted;
 	p.current = nullptr;
 	p.phase = Phase::Drawing;
+	p.published = Clock::now();
 	p.worker.Submit();
 	p.simBegin = Clock::now();
 }
@@ -377,11 +398,17 @@ void Finish()
 	const auto overlap = [&](Stamp a, Stamp b) {
 		return std::max<double>(0, Micros(std::max(a, p.simBegin), std::min(b, simEnd)));
 	};
+	p.stats.startup += Micros(p.published, r.begin);
 	p.stats.draw += Micros(r.begin, r.drawn);
 	p.stats.swap += Micros(r.drawn, r.end);
 	p.stats.overlap += overlap(r.begin, r.drawn);
 	p.stats.swapOverlap += overlap(r.drawn, r.end);
-	p.stats.wait += Micros(simEnd, Clock::now());
+	const double wait = Micros(simEnd, Clock::now());
+	p.stats.wait += wait;
+	// During fast forward even a short stall may cost several ticks.
+	// Retry periodically and always resume immediately at normal speed.
+	if (p.accelerated && wait > 1000)
+		p.cooldown = 30;
 }
 
 void Shutdown()
@@ -395,7 +422,7 @@ void Shutdown()
 #else
 
 namespace GL::DrawThread {
-	void Begin() {}
+	void Begin(bool) {}
 	bool DeferSwap(bool) { return false; }
 	void Start(int) {}
 	void Finish() {}
