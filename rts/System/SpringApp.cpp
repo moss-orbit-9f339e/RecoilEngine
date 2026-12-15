@@ -6,6 +6,7 @@
 
 #include <SDL.h>
 #include <System/GflagsExt.h>
+#include "Rml/Backends/RmlUi_Backend.h" // Before Xlib defines None.
 
 #ifdef _WIN32
 //windows workarrounds
@@ -25,7 +26,6 @@
 
 #include "Rendering/GL/myGL.h"
 #include "System/SpringApp.h"
-#include "Rml/Backends/RmlUi_Backend.h"
 #ifndef HEADLESS
 #include "aGui/Gui.h"
 #endif
