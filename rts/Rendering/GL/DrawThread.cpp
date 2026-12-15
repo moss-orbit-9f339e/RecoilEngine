@@ -375,7 +375,7 @@ void Finish()
 	eventHandler.DbgTimingInfo(TIMING_SWAP, r.swapStart, r.swapEnd);
 
 	const auto overlap = [&](Stamp a, Stamp b) {
-		return std::max(0.0, Micros(std::max(a, p.simBegin), std::min(b, simEnd)));
+		return std::max<double>(0, Micros(std::max(a, p.simBegin), std::min(b, simEnd)));
 	};
 	p.stats.draw += Micros(r.begin, r.drawn);
 	p.stats.swap += Micros(r.drawn, r.end);
