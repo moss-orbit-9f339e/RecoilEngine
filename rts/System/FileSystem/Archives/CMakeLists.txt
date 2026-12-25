@@ -51,7 +51,7 @@ target_include_directories(archives_nothreadpool
 target_link_libraries(archives_nothreadpool
 	PRIVATE 7zip ${SPRING_MINIZIP_LIBRARY} nowide::nowide fmt::fmt)
 
-option(RAPID_LIBDEFLATE "Use libdeflate for single-member Rapid pool reads" OFF)
+option(RAPID_LIBDEFLATE "Use libdeflate for Rapid pool files and deflate entries of zip archives" OFF)
 if (RAPID_LIBDEFLATE)
 	find_package(libdeflate CONFIG REQUIRED)
 	foreach(target archives archives_nothreadpool)

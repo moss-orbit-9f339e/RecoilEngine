@@ -11,6 +11,67 @@
 #include "System/Threading/ThreadPool.h"
 #include "System/TimeUtil.h"
 
+#ifdef RAPID_LIBDEFLATE
+#include <limits>
+#include <memory>
+#include <new>
+#include <libdeflate.h>
+
+// Inflates a deflate entry in one call when its packed bytes fit the scratch
+// buffer, and checks size and CRC against the zip directory. Stored, empty,
+// encrypted and large entries, and every failure, are left to MiniZip's reader.
+static bool TryInflateEntry(unzFile zip, const unz_file_info& fi, std::vector<std::uint8_t>& buffer)
+{
+	constexpr size_t maxInput = 8 * 1024 * 1024;
+
+	if (fi.compression_method != Z_DEFLATED || (fi.flag & 1) != 0)
+		return false;
+	if (fi.uncompressed_size == 0 || fi.compressed_size == 0 || fi.compressed_size > maxInput)
+		return false;
+	// MiniZip's reader cannot return 2 GiB or more; keep that result
+	if (fi.uncompressed_size > static_cast<uLong>(std::numeric_limits<int>::max()))
+		return false;
+
+	using Decoder = std::unique_ptr<libdeflate_decompressor, decltype(&libdeflate_free_decompressor)>;
+	thread_local Decoder decoder(libdeflate_alloc_decompressor(), libdeflate_free_decompressor);
+	if (!decoder)
+		return false;
+
+	const size_t packedSize = fi.compressed_size;
+	thread_local std::unique_ptr<std::uint8_t[]> input;
+	thread_local size_t capacity = 0;
+	if (capacity < packedSize) {
+		const size_t next = std::min(maxInput, std::max(packedSize, capacity * 2));
+		auto mem = std::unique_ptr<std::uint8_t[]>(new (std::nothrow) std::uint8_t[next]);
+		if (!mem)
+			return false;
+		input = std::move(mem);
+		capacity = next;
+	}
+
+	int method = 0;
+	int level = 0;
+	// raw: MiniZip hands out the packed bytes and skips its own inflate and CRC check
+	if (unzOpenCurrentFile2(zip, &method, &level, 1) != UNZ_OK)
+		return false;
+
+	const int bytesRead = unzReadCurrentFile(zip, input.get(), static_cast<unsigned>(packedSize));
+	const bool closed = (unzCloseCurrentFile(zip) == UNZ_OK);
+	if (!closed || method != Z_DEFLATED || bytesRead < 0 || static_cast<size_t>(bytesRead) != packedSize)
+		return false;
+
+	buffer.resize(fi.uncompressed_size);
+
+	size_t consumed = 0;
+	const auto result = libdeflate_deflate_decompress_ex(
+		decoder.get(), input.get(), packedSize, buffer.data(), buffer.size(), &consumed, nullptr);
+	if (result != LIBDEFLATE_SUCCESS || consumed != packedSize)
+		return false;
+
+	return libdeflate_crc32(0, buffer.data(), buffer.size()) == fi.crc;
+}
+#endif
+
 IArchive* CZipArchiveFactory::DoCreateArchive(const std::string& filePath) const
 {
 	return new CZipArchive(filePath);
@@ -143,6 +204,12 @@ int CZipArchive::GetFileImpl(uint32_t fid, std::vector<std::uint8_t>& buffer)
 
 	unz_file_info fi;
 	unzGetCurrentFileInfo(thisThreadZip, &fi, nullptr, 0, nullptr, 0, nullptr, 0);
+
+#ifdef RAPID_LIBDEFLATE
+	buffer.clear();
+	if (TryInflateEntry(thisThreadZip, fi, buffer))
+		return 1;
+#endif
 
 	if (unzOpenCurrentFile(thisThreadZip) != UNZ_OK)
 		return -3;
