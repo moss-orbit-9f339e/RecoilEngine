@@ -355,7 +355,14 @@ public:
 	bool can_alloc() const { return (used_page_count < NUM_PAGES() || free_page_count > 0); }
 	bool can_free() const { return (free_page_count < NUM_PAGES()); }
 
-	void reserve(size_t) {} // no-op
+	// touch the first n pages now so that handing them out later takes no page faults
+	// (pages at or above used_page_count are unused and already zero)
+	void reserve(size_t n) {
+		n = std::min(n, NUM_PAGES());
+
+		if (n > used_page_count)
+			std::memset(pages[used_page_count].data(), 0, (n - used_page_count) * PAGE_SIZE());
+	}
 	void clear() {
 		// Pages are handed out in index order and freeMem() zeroes each page it
 		// takes back, so only the pages below used_page_count can hold data.

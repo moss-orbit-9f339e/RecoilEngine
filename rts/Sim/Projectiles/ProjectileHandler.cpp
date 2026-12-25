@@ -87,7 +87,7 @@ void CProjectileHandler::Init()
 	maxNanoParticles = configHandler->GetInt("MaxNanoParticles");
 
 	projMemPool.clear();
-	projMemPool.reserve(1024);
+	projMemPool.reserve(MAX_PROJECTILES / 4);
 
 	for (int modelType = 0; modelType < MODELTYPE_CNT; ++modelType) {
 		flyingPieces[modelType].clear();
