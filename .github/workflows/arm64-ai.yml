@@ -1,0 +1,153 @@
+# Test only: does a skirmish AI start on the ARM64 Linux engine?
+# Runs the released engine first, then the same games with AI libraries built
+# on this machine from the fix branches (git bundles in ci/bundles).
+name: ARM64 AI start test
+
+on:
+  push:
+    branches: ['ci/arm64-ai-*']
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+
+env:
+  ENGINE_TAG: "2026.11.13"
+  ENGINE_SHA256: "954f2ceb40957abb5e71404ebd81342ab6dd95817f4dc11245072e9be168e291"
+  MAP: "Jade Empress 1.41"
+  GAME: "Beyond All Reason test-30770-4e0b241"
+  QUITFRAME: "9000"
+
+jobs:
+  arm64-ai:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Machine
+        run: uname -a; nproc; ldd --version | head -1
+
+      - name: Released engine
+        run: |
+          curl -fsSL -o engine.7z \
+            "https://github.com/beyond-all-reason/RecoilEngine/releases/download/$ENGINE_TAG/recoil_${ENGINE_TAG}_arm64-linux.7z"
+          echo "$ENGINE_SHA256  engine.7z" | sha256sum -c
+          sevenzip=$(command -v 7z || command -v 7zz || command -v 7za)
+          "$sevenzip" x engine.7z -oreleased > /dev/null
+          chmod +x released/spring-headless released/pr-downloader
+          for ai in BARb CampaignAI CircuitAI; do
+            echo "$ai: $(nm -D released/AI/Skirmish/$ai/stable/libSkirmishAI.so | grep -E 'CallARM64|GetHFAReturn' | tr -s ' ' | tr '\n' ';')"
+          done
+
+      - name: Restore BAR content cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            bar-data/pool
+            bar-data/packages
+            bar-data/maps
+          key: bar-data-${{ env.GAME }}-${{ env.MAP }}
+
+      - name: Fetch pinned BAR assets (as synctest.yml does)
+        run: |
+          ./released/pr-downloader --filesystem-writepath "$PWD/bar-data" \
+              --download-game "$GAME" --download-map "$MAP"
+        env:
+          PRD_RAPID_USE_STREAMER: "false"
+          PRD_RAPID_REPO_MASTER: "https://repos-cdn.beyondallreason.dev/repos.gz"
+          PRD_HTTP_SEARCH_URL: "https://files-cdn.beyondallreason.dev/find"
+
+      - name: Released engine, control game with NullAI
+        run: QUITFRAME=1800 ci/run-game.sh released NullAI released-NullAI
+
+      - name: Released engine with BARb
+        run: ci/run-game.sh released BARb released-BARb
+
+      - name: Released engine with CampaignAI
+        run: ci/run-game.sh released CampaignAI released-CampaignAI
+
+      - name: Released engine with CircuitAI
+        run: ci/run-game.sh released CircuitAI released-CircuitAI
+
+      - name: Engine source at the release tag, AIs from the fix branches
+        run: |
+          git clone --depth 1 --branch "$ENGINE_TAG" --recurse-submodules --shallow-submodules \
+            https://github.com/beyond-all-reason/RecoilEngine.git engine-src
+          fetch() { # <submodule> <bundle> <branch> <expected commit>
+            git -C "engine-src/AI/Skirmish/$1" fetch "$PWD/ci/bundles/$2" "$3"
+            git -C "engine-src/AI/Skirmish/$1" -c advice.detachedHead=false checkout FETCH_HEAD
+            test "$(git -C "engine-src/AI/Skirmish/$1" rev-parse HEAD)" = "$4"
+            git -C "engine-src/AI/Skirmish/$1" log --oneline -3
+          }
+          fetch BARb       barb.bundle     fix/angelscript-arm64-linux-stub    d7434f7d348e23f2c6200e1c174e010b4d63584c
+          fetch CampaignAI campaign.bundle fix/angelscript-arm64-linux-stub    13b8b96eb39d31096dd83523ac6f73fa4bc5ed1f
+          fetch CircuitAI  circuit.bundle  fix/angelscript-arm64-linux-stub-zk e104ac2d64c8751f76951031b302940afad4829c
+          # build.sh refuses submodules that differ from the index.
+          git -C engine-src add AI/Skirmish/BARb AI/Skirmish/CampaignAI AI/Skirmish/CircuitAI
+
+      - name: Configure
+        run: |
+          engine-src/docker-build-v2/build.sh --configure linux > configure.log 2>&1 || { tail -80 configure.log; exit 1; }
+          grep -E 'ASM|Skirmish AI|ARM64|aarch64' configure.log | cut -c1-200 || true
+
+      - name: Build the three AIs
+        run: |
+          engine-src/docker-build-v2/build.sh --compile linux --target \
+            AI/Skirmish/BARb/install AI/Skirmish/CampaignAI/install AI/Skirmish/CircuitAI/install \
+            > build.log 2>&1 || { tail -120 build.log; exit 1; }
+          grep -E 'as_callfunc_arm64|Linking|Installing.*libSkirmishAI' build.log | cut -c1-300 || true
+          tail -5 build.log
+
+      - name: Check the built libraries
+        run: |
+          inst=engine-src/build-arm64-linux/install
+          for ai in BARb CampaignAI CircuitAI; do
+            so=$inst/AI/Skirmish/$ai/stable/libSkirmishAI.so
+            echo "== $ai $(stat -c %s "$so") bytes"
+            nm -D "$so" | grep -E 'CallARM64|GetHFAReturn'
+            test "$(nm -D --defined-only "$so" | grep -cE ' T (CallARM64|CallARM64Double|CallARM64Float|CallARM64Ret128|CallARM64RetInMemory|GetHFAReturnDouble|GetHFAReturnFloat)$')" = 7
+            test "$(nm -D --undefined-only "$so" | grep -cE 'CallARM64|GetHFAReturn')" = 0
+            readelf -lW "$so" | grep GNU_STACK
+          done
+
+      - name: Put the built AIs into a copy of the released engine
+        run: |
+          cp -a released fixed
+          for ai in BARb CampaignAI CircuitAI; do
+            rm -rf "fixed/AI/Skirmish/$ai"
+            cp -a "engine-src/build-arm64-linux/install/AI/Skirmish/$ai" "fixed/AI/Skirmish/$ai"
+            strip --strip-debug "fixed/AI/Skirmish/$ai/stable/libSkirmishAI.so"
+            ls -la "fixed/AI/Skirmish/$ai/stable/" | head -8
+          done
+
+      - name: Fixed AI, BARb
+        run: ci/run-game.sh fixed BARb fixed-BARb
+
+      - name: Fixed AI, CampaignAI
+        run: ci/run-game.sh fixed CampaignAI fixed-CampaignAI
+
+      - name: Fixed AI, CircuitAI
+        run: ci/run-game.sh fixed CircuitAI fixed-CircuitAI
+
+      - name: Summary
+        if: always()
+        run: |
+          cat logs/summary.tsv
+          { echo '```'; cat logs/summary.tsv; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload logs and libraries
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arm64-ai-logs
+          path: |
+            logs
+            configure.log
+            build.log
+            fixed/AI/Skirmish/*/stable/libSkirmishAI.so
+          retention-days: 14
+          if-no-files-found: ignore
