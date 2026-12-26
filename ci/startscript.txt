@@ -26,7 +26,7 @@
     }
     [modoptions]
     {
-        debugcommands=4:luaui disable|20:setspeed 20|21:speedcontrol 0|@DUMPCMD@@QUITFRAME@:quitforce;
+        debugcommands=2:cheat|4:luaui disable|20:setspeed 20|21:speedcontrol 0|@DUMPCMD@@QUITFRAME@:quitforce;
     }
     [player0]
     {
