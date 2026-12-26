@@ -1,0 +1,103 @@
+# Test only, not for merging: builds the fastgltf/simdjson update and its parent on Linux
+# and runs a small generated game with glTF models headless on both.
+name: fastgltf update test
+on:
+  push:
+    branches: ['ci/fastgltf-*']
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash -euo pipefail {0}
+jobs:
+  build-test:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [amd64-linux, arm64-linux]
+        side: [branch, master]
+    runs-on: ${{ matrix.target == 'arm64-linux' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 300
+    env:
+      TARGET: ${{ matrix.target }}
+      SIDE: ${{ matrix.side }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {fetch-depth: 0, path: src}
+      - name: Sources
+        run: |
+          cp -r src/test/zz-gltf t
+          # HEAD is the 'Test only' commit, HEAD~1 the update, HEAD~2 its parent
+          if [ "$SIDE" = master ]; then git -C src checkout -q HEAD~2; else git -C src checkout -q HEAD~1; fi
+          git -C src log -1 --format='%H %s'
+          git -C src fetch -q --tags https://github.com/beyond-all-reason/RecoilEngine.git
+          git -C src submodule update -q --init --recursive --jobs 4
+          git -C src submodule status rts/lib/simdjson rts/lib/fastgltf; git -C src submodule status rts/lib/simdutf || true
+          git -C src describe --tags || true; df -h / | tail -1; nproc
+      - name: Build image
+        run: |
+          source src/docker-build-v2/images_versions.sh
+          img=ghcr.io/beyond-all-reason/recoil-build-$TARGET@${image_version[$TARGET]}
+          if docker pull -q "$img"; then docker tag "$img" recoil-build:test; echo "pulled $img"
+          else src/docker-build-v2/images/$TARGET/build.sh -q; docker tag recoil-build-$TARGET:latest recoil-build:test; echo "built the image"; fi
+      - uses: actions/cache@v4
+        with:
+          path: ccache
+          key: ccache-${{ matrix.target }}-${{ matrix.side }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ matrix.target }}-${{ matrix.side }}-
+            ccache-${{ matrix.target }}-
+      - name: Build
+        run: |
+          mkdir -p out ccache run results
+          cat > indocker.sh <<'EOS'
+          docker run -i --rm --user="$(id -u):$(id -g)" -v /etc/passwd:/etc/passwd:ro -v /etc/group:/etc/group:ro -v $PWD/src:/build/src:ro -v $PWD/out:/build/out:rw -v $PWD/ccache:/build/cache:rw -v $PWD/run:/build/run:rw --network host recoil-build:test bash -e
+          EOS
+          bash indocker.sh <<'EOS' > configure.log 2>&1 || { tail -60 configure.log; exit 1; }
+          cd /build/src/docker-build-v2/scripts
+          ./configure.sh -DCMAKE_CXX_FLAGS_RELWITHDEBINFO="-O3 -DNDEBUG" -DCMAKE_C_FLAGS_RELWITHDEBINFO="-O3 -DNDEBUG"
+          EOS
+          grep -i -E 'simdjson|simdutf|fastgltf' configure.log || true
+          build() { # targets...
+            bash indocker.sh <<< "cmake --build /build/out --target $*" > build-$1.log 2>&1 || { grep -n -E 'error|FAILED' build-$1.log | head -40; tail -30 build-$1.log; exit 1; }
+            tail -2 build-$1.log
+          }
+          warn() { grep -E '(GLTFParser|fastgltf|simdjson|simdutf)[^ ]*: warning:' build-$1.log | sed 's|/build/src/||' > results/warnings-$2.txt || true; echo "warnings $2: $(wc -l < results/warnings-$2.txt) lines, $(sort -u results/warnings-$2.txt | wc -l) different"; sort -u results/warnings-$2.txt | cut -c1-220 | head -30; }
+          build engine-headless basecontent; warn engine-headless headless
+          if [ "$SIDE" = branch ]; then build engine-legacy; warn engine-legacy legacy; fi
+          bash indocker.sh <<< 'ccache -s | head -12' || true
+          ls out | head -60; ls -la out/base
+          find out -maxdepth 2 -type f -name 'spring*' | tee bins.txt; grep -q '^out/spring-headless$' bins.txt
+      - name: Run the test game
+        run: |
+          for v in main noasset noidx idx8 idx32 scaled attrs; do
+            python3 t/mkgame.py run/$v $v > /dev/null
+            cp -r out/base run/$v/base
+            bash indocker.sh <<EOS || true
+          cd /build/run/$v
+          set +e
+          timeout 600 /build/out/spring-headless --nocolor --isolation --isolation-dir /build/run/$v --write-dir /build/run/$v --config /build/run/$v/springsettings.cfg /build/run/$v/script.txt > stdout.txt 2>&1
+          echo \$? > exit.txt
+          EOS
+          done
+          python3 t/collect.py run results
+          if [ "$SIDE" = branch ]; then bash indocker.sh <<< '/build/out/spring --version' || true; fi
+          mkdir -p logs; for v in run/*/; do cp $v/infolog.txt logs/$(basename $v)-infolog.txt 2>/dev/null || cp $v/stdout.txt logs/$(basename $v)-stdout.txt || true; done
+          cp configure.log build-*.log logs/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'results-${{ matrix.target }}-${{ matrix.side }}', path: results, retention-days: 5}
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: 'logs-${{ matrix.target }}-${{ matrix.side }}', path: logs, retention-days: 5}
+  compare:
+    needs: build-test
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with: {sparse-checkout: test/zz-gltf}
+      - uses: actions/download-artifact@v4
+        with: {pattern: 'results-*', path: all}
+      - run: ls all; python3 test/zz-gltf/compare.py all
